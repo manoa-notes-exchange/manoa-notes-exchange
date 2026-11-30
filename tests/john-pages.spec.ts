@@ -27,12 +27,13 @@ test('can authenticate a specific user', async ({ getUserPage }) => {
   await expect(
     navbar.getByRole('link', { name: 'Upload' })
   ).toBeVisible({ timeout: 5000 });
+  await expect(
+    navbar.getByRole('link', { name: 'Profile' })
+  ).toBeVisible({ timeout: 5000 });
 
   // A regular user should not see the Admin link
   await expect(
     navbar.getByRole('link', { name: 'Admin' })
   ).toHaveCount(0);
-
-  // Page checks (click each link, check its heading) get added in #13 once the pages exist
 
 });
