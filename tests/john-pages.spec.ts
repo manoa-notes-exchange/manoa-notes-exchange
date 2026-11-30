@@ -36,6 +36,4 @@ test('can authenticate a specific user', async ({ getUserPage }) => {
     navbar.getByRole('link', { name: 'Admin' })
   ).toHaveCount(0);
 
-  // Page checks (click each link, check its heading) get added in #13 once the pages exist
-
 });
