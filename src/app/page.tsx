@@ -1,46 +1,91 @@
 'use client'
 
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { useSession } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 import { Button, Card, Col, Container, Form, InputGroup, Row } from 'react-bootstrap';
 import { CloudArrowUp, Search, Star } from 'react-bootstrap-icons';
+import { findCourseIdByCode } from '@/lib/dbActions';
 
 /** The Home page. */
-const Home = () => (
-  <main className="landing-page">
+const Home = () => {
+  const { data: session } = useSession();
+  const router = useRouter();
+  const [courseCode, setCourseCode] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+
+  const handleCourseSearch = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsSearching(true);
+
+    try {
+      const courseId = await findCourseIdByCode(courseCode);
+      if (courseId === null) {
+        window.alert("that course doesn't exist at this time");
+        return;
+      }
+
+      router.push(`/courses/${courseId}`);
+    } catch (error) {
+      console.error('Unable to search for course.', error);
+      window.alert('Course search is temporarily unavailable. Please try again.');
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  return (
+    <main className="landing-page">
     <section className="landing-hero">
       <Container>
         <Row className="align-items-center gy-4">
-          <Col lg={7} className="landing-hero-copy">
-            <h1>Study materials for your UH Mānoa courses, shared by students</h1>
-            <p>
-              Notes, study guides and practice problems sorted by course, semester and instructor.
-              Free to read. Sign in to upload, rate, and save.
-            </p>
-            <div className="d-flex flex-wrap gap-2">
-              <Button variant="light" href="/auth/signin">Sign in</Button>
-              <Button variant="outline-light" href="/auth/signup">Sign up</Button>
-            </div>
+          <Col lg={6} className="landing-hero-copy">
+            {session?.user ? (
+              <>
+                <h1>Welcome to </h1>
+                <h1>Mānoa Notes Exchange!</h1>
+                <p>Your courses and saved materials are waiting for you.</p>
+                <Button variant="light" href="/home">Go to My Home Page</Button>
+              </>
+            ) : (
+              <>
+                <h1>Study materials for your UH Mānoa courses, shared by students</h1>
+                <p>
+                  Notes, study guides and practice problems sorted by course, semester and instructor.
+                  Free to read. Sign in to upload, rate, and save.
+                </p>
+                <div className="d-flex flex-wrap gap-2">
+                  <Button variant="light" href="/auth/signin">Sign in</Button>
+                  <Button variant="outline-light" href="/auth/signup">Sign up</Button>
+                </div>
+              </>
+            )}
           </Col>
-
-          <Col lg={5}>
+          <Col lg={6}>
+            <h2 className="landing-search-prompt">
+              Enter a course to find your next study resource.
+            </h2>
             <Card className="landing-search-card border-0 shadow-sm">
-              <Card.Header className="bg-white border-0 pb-0 fw-semibold">
-                Find your course
-              </Card.Header>
               <Card.Body>
-                <Form.Label htmlFor="course-search" className="small mb-1">
-                  Department and number
-                </Form.Label>
-                <InputGroup>
-                  <Form.Control
-                    id="course-search"
-                    type="search"
-                    placeholder="e.g. ICS 314"
-                    aria-label="Search by department and course number"
-                  />
-                  <Button className="landing-search-button">
-                    <Search aria-hidden="true" /> Search
-                  </Button>
-                </InputGroup>
+                <Form onSubmit={handleCourseSearch}>
+                  <Form.Label htmlFor="course-search" className="small mb-1">
+                    Department and number
+                  </Form.Label>
+                  <InputGroup>
+                    <Form.Control
+                      id="course-search"
+                      type="search"
+                      placeholder="e.g. ICS 314"
+                      aria-label="Search by department and course number"
+                      value={courseCode}
+                      onChange={(event) => setCourseCode(event.currentTarget.value)}
+                    />
+                    <Button className="landing-search-button" type="submit" disabled={isSearching}>
+                      <Search aria-hidden="true" /> Search
+                    </Button>
+                  </InputGroup>
+                </Form>
               </Card.Body>
             </Card>
           </Col>
@@ -50,22 +95,34 @@ const Home = () => (
 
     <section className="landing-how-it-works">
       <Container>
-        <h2 className="text-center">How it works</h2>
-        <Row className="text-center gy-4">
+        <h2 className="landing-section-heading text-center">How it works</h2>
+        <Row className="gy-4">
           <Col md={4}>
-            <Search size={36} className="landing-step-icon" aria-hidden="true" />
-            <h3>Find</h3>
-            <p>Search by department and number, then filter by semester and instructor.</p>
+            <div className="landing-step-card text-center">
+              <div className="landing-step-icon-wrap">
+                <Search size={36} className="landing-step-icon" aria-hidden="true" />
+              </div>
+              <h3>Find</h3>
+              <p>Search by department and number, then filter by semester and instructor.</p>
+            </div>
           </Col>
           <Col md={4}>
-            <CloudArrowUp size={36} className="landing-step-icon" aria-hidden="true" />
-            <h3>Share</h3>
-            <p>Upload your notes and guides so the next class starts ahead.</p>
+            <div className="landing-step-card text-center">
+              <div className="landing-step-icon-wrap">
+                <CloudArrowUp size={36} className="landing-step-icon" aria-hidden="true" />
+              </div>
+              <h3>Share</h3>
+              <p>Upload your notes and guides so the next class starts ahead.</p>
+            </div>
           </Col>
           <Col md={4}>
-            <Star size={36} className="landing-step-icon" aria-hidden="true" />
-            <h3>Rate</h3>
-            <p>Rate courses and instructors, and see what others thought before you register.</p>
+            <div className="landing-step-card text-center">
+              <div className="landing-step-icon-wrap">
+                <Star size={36} className="landing-step-icon" aria-hidden="true" />
+              </div>
+              <h3>Rate</h3>
+              <p>Rate courses and instructors, and see what others thought before you register.</p>
+            </div>
           </Col>
         </Row>
       </Container>
@@ -73,33 +130,21 @@ const Home = () => (
 
     <section className="landing-community">
       <Container>
-        <Row className="align-items-center gy-3">
-          <Col md={6}>
-            <h2>Kept clean by students</h2>
-            <p>
-              Anyone can report a material that looks like a copied exam, textbook pages or spam.
-              Admins review every report before anything is removed.
-            </p>
-          </Col>
-          <Col md={6}>
-            <h3>Browse by department</h3>
-            <div className="d-flex flex-wrap gap-2">
-              {['ICS', 'MATH', 'PHYS', 'CHEM', 'ECON', 'EE'].map((department) => (
-                <Button
-                  key={department}
-                  variant="outline-secondary"
-                  size="sm"
-                  className="rounded-pill landing-department-button"
-                >
-                  {department}
-                </Button>
-              ))}
-            </div>
-          </Col>
-        </Row>
+        <div className="landing-community-panel">
+          <Row className="align-items-center gy-4">
+            <Col md={6}>
+              <h2>Kept clean by students</h2>
+              <p>
+                Anyone can report a material that looks like a copied exam, textbook pages or spam.
+                Admins review every report before anything is removed.
+              </p>
+            </Col>
+          </Row>
+        </div>
       </Container>
     </section>
-  </main>
-);
+    </main>
+  );
+};
 
 export default Home;

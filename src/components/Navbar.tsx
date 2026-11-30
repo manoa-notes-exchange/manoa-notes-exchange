@@ -35,7 +35,7 @@ const NavBar: React.FC = () => {
     >
       <Container>
         <Navbar.Brand
-          href={currentUser ? '/home' : '/'}
+          href={currentUser ? '/' : '/'}
           className="manoa-brand"
         >
           <Image
@@ -75,14 +75,6 @@ const NavBar: React.FC = () => {
                 </Nav.Link>
 
                 <Nav.Link
-                  id="search-courses-nav"
-                  href="/search"
-                  active={pathName.startsWith('/search')}
-                >
-                  Search Courses 
-                </Nav.Link>
-
-                <Nav.Link
                   id="upload-nav"
                   href="/upload"
                   active={pathName === '/upload'}
@@ -91,6 +83,14 @@ const NavBar: React.FC = () => {
                 </Nav.Link>
               </>
             )}
+
+            <Nav.Link
+              id="search-courses-nav"
+              href="/search"
+              active={pathName.startsWith('/search')}
+            >
+              Search Courses 
+            </Nav.Link>
 
             {currentUser && role === 'ADMIN' && (
               <Nav.Link

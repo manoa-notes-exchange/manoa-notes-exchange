@@ -11,6 +11,21 @@ test('can authenticate a specific user', async ({ getUserPage }) => {
   await expect(
     customUserPage.getByRole('button', { name: 'john@foo.com' })
   ).toBeVisible({ timeout: 10000 });
+  await expect(
+    customUserPage.getByRole('heading', { name: 'Welcome back to Mānoa Notes Exchange!' })
+  ).toBeVisible();
+  await expect(
+    customUserPage.getByRole('button', { name: 'Go to My Home Page' })
+  ).toHaveAttribute('href', '/home');
+  await expect(
+    customUserPage.getByRole('searchbox', { name: 'Search by department and course number' })
+  ).toBeVisible();
+  await expect(
+    customUserPage.locator('.landing-hero-copy').getByRole('button', { name: 'Sign in' })
+  ).toHaveCount(0);
+  await expect(
+    customUserPage.locator('.landing-hero-copy').getByRole('button', { name: 'Sign up' })
+  ).toHaveCount(0);
 
   // Check the shared navbar from #2. Search inside the navbar only,
   // because the footer also has a 'Manoa Notes Exchange' link.

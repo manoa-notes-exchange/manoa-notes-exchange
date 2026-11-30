@@ -33,7 +33,7 @@ const SignInForm = () => {
     await signIn('credentials', {
       email,
       password,
-      redirectTo: '/home',
+      redirectTo: '/',
     });
   };
 

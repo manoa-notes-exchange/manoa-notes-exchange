@@ -39,6 +39,26 @@ export async function changePassword(credentials: { email: string; password: str
   });
 }
 
+/** Returns the database id for a course code, accepting codes with or without a space. */
+export async function findCourseIdByCode(input: string): Promise<number | null> {
+  if (typeof input !== 'string') {
+    return null;
+  }
+
+  const match = input.trim().match(/^([a-z]+)\s*([0-9][a-z0-9-]*)$/i);
+  if (!match) {
+    return null;
+  }
+
+  const courseCode = `${match[1].toUpperCase()} ${match[2].toUpperCase()}`;
+  const course = await prisma.course.findUnique({
+    where: { courseCode },
+    select: { id: true },
+  });
+
+  return course?.id ?? null;
+}
+
 /** What addMaterial tells the form: saved, or a message to show. */
 export type AddMaterialResult = { ok: true } | { ok: false; message: string };
 
