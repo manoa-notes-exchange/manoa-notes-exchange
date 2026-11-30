@@ -1,5 +1,5 @@
 {
-  "name": "nextjs-application-template-s26",
+  "name": "manoa-notes-exchange",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seed": "npx tsx src/seed.ts",
+    "seed": "prisma db seed",
     "playwright": "npx playwright test"
   },
   "dependencies": {

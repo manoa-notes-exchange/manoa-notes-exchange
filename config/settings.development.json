@@ -1,16 +1,17 @@
 {
   "defaultAccounts": [
     { "email": "admin@foo.com", "password": "changeme", "role": "ADMIN" },
-    { "email": "john@foo.com", "password": "changeme" }
-  ],
-  "defaultData": [
-    { "name": "Basket", "quantity": 3, "owner": "john@foo.com", "condition": "excellent" },
-    { "name": "Bicycle", "quantity": 2, "owner": "john@foo.com", "condition": "poor" },
-    { "name": "Banana", "quantity": 2, "owner": "admin@foo.com", "condition": "good" },
-    { "name": "Boogie Board", "quantity": 2, "owner": "admin@foo.com", "condition": "excellent" }
+    { "email": "john@foo.com", "password": "changeme" },
+    { "email": "instructor@foo.com", "password": "changeme", "role": "INSTRUCTOR", "instructor": "Instructor A" }
   ],
   "defaultCourses": [
-    { "courseCode": "ICS 314", "courseName": "Software Engineering I", "rating": 4.5, "instructor": ["David Brookshire Conner", "Italos Santos"], "semeseter":["Fall 2026", "Spring 2027"]},
-    { "courseCode": "ICS 311", "courseName": "Algorithms", "rating": 4, "instructor": ["Kyle Berney"], "semeseter":["Fall 2026"]}
+    { "courseCode": "ICS 314", "courseName": "Software Engineering I", "rating": 4.5 },
+    { "courseCode": "ICS 311", "courseName": "Algorithms", "rating": 4 }
+  ],
+  "defaultOfferings": [
+    { "courseCode": "ICS 314", "semester": "Fall 2026", "instructor": "Instructor A" },
+    { "courseCode": "ICS 314", "semester": "Fall 2026", "instructor": "Instructor B" },
+    { "courseCode": "ICS 314", "semester": "Spring 2027", "instructor": "Instructor A" },
+    { "courseCode": "ICS 311", "semester": "Fall 2026", "instructor": "Instructor C" }
   ]
 }

@@ -2,7 +2,13 @@
 
 import { useSession } from 'next-auth/react';
 import { usePathname } from 'next/navigation';
-import { Container, Nav, Navbar, NavDropdown } from 'react-bootstrap';
+import {
+  Container,
+  Image,
+  Nav,
+  Navbar,
+  NavDropdown,
+} from 'react-bootstrap';
 import {
   BoxArrowRight,
   Lock,
@@ -21,16 +27,43 @@ const NavBar: React.FC = () => {
   const role = session?.user?.role;
 
   return (
-    <Navbar bg="dark" data-bs-theme="dark" expand="lg" className="floral-navbar">
+    <Navbar
+      bg="dark"
+      data-bs-theme="dark"
+      expand="lg"
+      className="floral-navbar"
+    >
       <Container>
-        <Navbar.Brand href={currentUser ? '/home' : '/'}>
-          Manoa Notes Exchange
+        <Navbar.Brand
+          href={currentUser ? '/home' : '/'}
+          className="manoa-brand"
+        >
+          <Image
+            src="/manoa-notes-icon.png"
+            width={48}
+            height={48}
+            alt="Manoa Notes Exchange logo"
+            className="manoa-brand-icon"
+          />
+
+          <span className="manoa-brand-text">
+            <span className="manoa-brand-main">
+              Mānoa
+            </span>
+
+            <span className="manoa-brand-subtitle">
+              Notes Exchange
+            </span>
+          </span>
         </Navbar.Brand>
 
-        <Navbar.Toggle aria-controls="basic-navbar-nav" />
+        <Navbar.Toggle
+          aria-controls="basic-navbar-nav"
+          className="manoa-navbar-toggle"
+        />
 
         <Navbar.Collapse id="basic-navbar-nav">
-          <Nav className="me-auto justify-content-start">
+          <Nav className="me-auto ms-lg-4 justify-content-start">
             {currentUser && (
               <>
                 <Nav.Link
@@ -70,7 +103,7 @@ const NavBar: React.FC = () => {
             )}
           </Nav>
 
-          <Nav>
+          <Nav className="manoa-account-nav">
             {currentUser && (
               <Nav.Link
                 id="profile-nav"
@@ -84,13 +117,17 @@ const NavBar: React.FC = () => {
             )}
 
             {session ? (
-              <NavDropdown id="login-dropdown" title={currentUser}>
+              <NavDropdown
+                id="login-dropdown"
+                title={currentUser}
+                align="end"
+              >
                 <NavDropdown.Item
                   id="login-dropdown-sign-out"
-                  href="/api/auth/signout"
+                  href="/auth/signout"
                 >
                   <BoxArrowRight className="me-2" />
-                  Sign Out
+                  Sign out
                 </NavDropdown.Item>
 
                 <NavDropdown.Item
@@ -98,17 +135,21 @@ const NavBar: React.FC = () => {
                   href="/auth/change-password"
                 >
                   <Lock className="me-2" />
-                  Change Password
+                  Change password
                 </NavDropdown.Item>
               </NavDropdown>
             ) : (
-              <NavDropdown id="login-dropdown" title="Login">
+              <NavDropdown
+                id="login-dropdown"
+                title="Sign in"
+                align="end"
+              >
                 <NavDropdown.Item
                   id="login-dropdown-sign-in"
                   href="/auth/signin"
                 >
                   <PersonFill className="me-2" />
-                  Sign In
+                  Sign in
                 </NavDropdown.Item>
 
                 <NavDropdown.Item
@@ -116,7 +157,7 @@ const NavBar: React.FC = () => {
                   href="/auth/signup"
                 >
                   <PersonPlusFill className="me-2" />
-                  Sign Up
+                  Sign up
                 </NavDropdown.Item>
               </NavDropdown>
             )}

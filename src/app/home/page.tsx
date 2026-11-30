@@ -1,62 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
-
-const updates = [
-  {
-    id: 1,
-    title: 'Midterm 1 review: JavaScript and ESLint',
-    course: 'ICS 314',
-    semester: 'Fall 2026',
-    rating: '★★★★★',
-    type: 'Study guide',
-  },
-  {
-    id: 2,
-    title: 'Dynamic programming worked examples',
-    course: 'ICS 311',
-    semester: 'Fall 2026',
-    rating: '★★★★☆',
-    type: 'Practice problems',
-  },
-  {
-    id: 3,
-    title: 'Lecture notes: SQL joins',
-    course: 'ICS 321',
-    semester: 'Fall 2026',
-    rating: '★★★★☆',
-    type: 'Notes',
-  },
-];
-
-const savedCourses = [
-  {
-    id: 1,
-    course: 'ICS 314',
-    semester: 'Fall 2026',
-  },
-  {
-    id: 2,
-    course: 'ICS 311',
-    semester: 'Fall 2026',
-  },
-  {
-    id: 3,
-    course: 'ICS 321',
-    semester: 'Fall 2026',
-  },
-];
-
-const bookmarks = [
-  {
-    id: 1,
-    title: 'Git branching and pull request steps',
-  },
-  {
-    id: 2,
-    title: 'Big-O cheat sheet',
-  },
-];
+import { prisma } from '@/lib/prisma';
 
 const HomePage = async () => {
   const session = await auth();
@@ -66,6 +11,83 @@ const HomePage = async () => {
   }
 
   const currentUser = session.user.email;
+  const savedUser = await prisma.user.findUnique({
+    where: { email: currentUser },
+    select: {
+      saved: {
+        orderBy: { courseCode: 'asc' },
+        select: {
+          id: true,
+          courseCode: true,
+          offerings: { select: { semester: true } },
+        },
+      },
+    },
+  });
+  const savedCourses = savedUser?.saved.map((course) => ({
+    id: course.id,
+    course: course.courseCode,
+    semester: [...new Set(course.offerings.map((offering) => offering.semester))].join(', ')
+      || 'No offerings listed',
+  })) ?? [];
+
+  // #38: the newest real uploads across the student's saved courses, replacing the
+  // M1 sample list. Five at most: My Home is a summary, each course page has them all.
+  const savedCourseIds = savedCourses.map((course) => course.id);
+  const newInSaved = savedCourseIds.length === 0 ? [] : await prisma.material.findMany({
+    where: { hidden: false, offering: { courseId: { in: savedCourseIds } } },
+    orderBy: { createdAt: 'desc' },
+    take: 5,
+    select: {
+      id: true,
+      title: true,
+      type: true,
+      link: true,
+      outdatedNote: true,
+      offering: { select: { semester: true, course: { select: { id: true, courseCode: true } } } },
+    },
+  });
+
+  const user = await prisma.user.findUnique({
+    where: {
+      email: currentUser,
+    },
+    select: {
+      bookmarks: {
+        where: {
+          material: {
+            hidden: false,
+          },
+        },
+        orderBy: {
+          createdAt: 'desc',
+        },
+        select: {
+          id: true,
+          material: {
+            select: {
+              id: true,
+              title: true,
+              link: true,
+              offering: {
+                select: {
+                  semester: true,
+                  course: {
+                    select: {
+                      id: true,
+                      courseCode: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const bookmarks = user?.bookmarks ?? [];
 
   return (
     <div className="container py-4 flex-grow-1">
@@ -85,35 +107,47 @@ const HomePage = async () => {
             </div>
 
             <div className="card-body p-0">
-              {updates.map((update) => (
+              {newInSaved.length === 0 ? (
+                <p className="text-secondary p-3 mb-0">
+                  {savedCourses.length === 0 ? 'Nothing new yet. ' : 'No uploads in your saved courses yet. '}
+                  <Link className="text-success" href="/search">
+                    {savedCourses.length === 0 ? 'Save a course on Search' : 'Find more courses on Search'}
+                  </Link>
+                  {savedCourses.length === 0 ? ' to see its newest uploads here.' : '.'}
+                </p>
+              ) : newInSaved.map((material) => (
                 <div
-                  className="
-                    d-flex
-                    justify-content-between
-                    align-items-start
-                    border-bottom
-                    p-3
-                  "
-                  key={update.id}
+                  className="d-flex justify-content-between align-items-start border-bottom p-3"
+                  data-testid="home-new-material"
+                  key={material.id}
                 >
                   <div className="me-3">
                     <h5 className="mb-1">
-                      {update.title}
+                      {/* Opens in a new tab and passes nothing back to our page (#26 safety). */}
+                      <a
+                        className="text-success"
+                        href={material.link}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                      >
+                        {material.title}
+                      </a>
                     </h5>
 
                     <div className="text-secondary">
-                      {update.course}
+                      <Link className="text-secondary" href={`/courses/${material.offering.course.id}`}>
+                        {material.offering.course.courseCode}
+                      </Link>
                       {' · '}
-                      {update.semester}
-                      {' · '}
-                      <span className="text-warning">
-                        {update.rating}
-                      </span>
+                      {material.offering.semester}
+                      {material.outdatedNote && (
+                        <span className="badge bg-warning text-dark ms-2">Outdated</span>
+                      )}
                     </div>
                   </div>
 
                   <span className="badge bg-success">
-                    {update.type}
+                    {material.type}
                   </span>
                 </div>
               ))}
@@ -128,7 +162,7 @@ const HomePage = async () => {
             </div>
 
             <div className="card-body p-0">
-              {savedCourses.map((savedCourse) => (
+              {savedCourses.length > 0 ? savedCourses.map((savedCourse) => (
                 <div
                   className="
                     d-flex
@@ -137,11 +171,11 @@ const HomePage = async () => {
                     border-bottom
                     p-3
                   "
-                  key={savedCourse.id}
+                  key={savedCourse.course}
                 >
                   <Link
                     className="text-success"
-                    href="/courses"
+                    href={`/courses/${savedCourse.id}`}
                   >
                     {savedCourse.course}
                   </Link>
@@ -150,7 +184,9 @@ const HomePage = async () => {
                     {savedCourse.semester}
                   </span>
                 </div>
-              ))}
+              )) : (
+                <p className="text-secondary p-3 mb-0">You have not saved any courses yet.</p>
+              )}
             </div>
           </div>
 
@@ -160,19 +196,34 @@ const HomePage = async () => {
             </div>
 
             <div className="card-body p-0">
-              {bookmarks.map((bookmark) => (
-                <div
-                  className="border-bottom p-3"
-                  key={bookmark.id}
-                >
-                  <Link
-                    className="text-success"
-                    href="/courses"
+              {bookmarks.length === 0 ? (
+                <p className="text-muted p-3 mb-0">
+                  You have not bookmarked any materials yet.
+                </p>
+              ) : (
+                bookmarks.map((bookmark) => (
+                  <div
+                    className="border-bottom p-3"
+                    data-testid="home-bookmark"
+                    key={bookmark.id}
                   >
-                    {bookmark.title}
-                  </Link>
-                </div>
-              ))}
+                    <a
+                      className="text-success"
+                      href={bookmark.material.link}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                    >
+                      {bookmark.material.title}
+                    </a>
+
+                    <div className="small text-secondary mt-1">
+                      {bookmark.material.offering.course.courseCode}
+                      {' · '}
+                      {bookmark.material.offering.semester}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
