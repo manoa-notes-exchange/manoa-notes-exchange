@@ -8,6 +8,7 @@ import {
   Lock,
   PersonFill,
   PersonPlusFill,
+  PersonCircle
 } from 'react-bootstrap-icons';
 
 const NavBar: React.FC = () => {
@@ -45,7 +46,7 @@ const NavBar: React.FC = () => {
                   href="/search"
                   active={pathName.startsWith('/search')}
                 >
-                  Search Courses
+                  Search Courses 
                 </Nav.Link>
 
                 <Nav.Link
@@ -70,6 +71,18 @@ const NavBar: React.FC = () => {
           </Nav>
 
           <Nav>
+            {currentUser && (
+              <Nav.Link
+                id="profile-nav"
+                href="/profile"
+                active={pathName === '/profile'}
+                className="d-inline-flex align-items-center"
+              >
+                <PersonCircle className="fs-4 me-2" />
+                Profile
+              </Nav.Link>
+            )}
+
             {session ? (
               <NavDropdown id="login-dropdown" title={currentUser}>
                 <NavDropdown.Item
