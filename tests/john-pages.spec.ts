@@ -12,7 +12,7 @@ test('can authenticate a specific user', async ({ getUserPage }) => {
     customUserPage.getByRole('button', { name: 'john@foo.com' })
   ).toBeVisible({ timeout: 10000 });
   await expect(
-    customUserPage.getByRole('heading', { name: 'Welcome back to Mānoa Notes Exchange!' })
+    customUserPage.getByRole('heading', { name: 'Mānoa Notes Exchange!', exact: true })
   ).toBeVisible();
   await expect(
     customUserPage.getByRole('button', { name: 'Go to My Home Page' })
