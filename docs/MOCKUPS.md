@@ -1,6 +1,6 @@
 # Milestone 1 UI Mockups
 
-This document showcases the Milestone 1 UI mockup pages implemented for **Mānoa Notes Exchange**.
+This document showcases the Milestone 1 UI mockup pages implemented for **Mānoa Notes Exchange**. The live site has changed since then; current screenshots are in the User Guide on the [project home page](https://manoa-notes-exchange.github.io/).
 
 ## 1. Landing Page (`/`)
 Overview of the platform, key features, and quick navigation for UH Mānoa students.

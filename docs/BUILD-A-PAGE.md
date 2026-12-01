@@ -74,14 +74,14 @@ const materials = await prisma.material.findMany({
   orderBy: { createdAt: 'desc' },
 });
 ```
-Leave out materials with `hidden: true` anywhere students see them; that's how a removed material stays out of sight (#34).
+Leave out materials with `hidden: true` anywhere students see them; that's how a removed material stays out of sight (the admin Remove button in #48 sets it).
 
 ### Who's Signed In
 On the server, `const session = await auth();` gives you `session.user.email` and `session.user.role`. There's no user id in the session. (`src/lib/authOptions.ts` puts one in, but that file is an unused template leftover; the app's sign-in runs on `src/lib/auth.ts`.) To get the signed-in user's row, look it up by email, which is unique:
 ```ts
 const user = await prisma.user.findUnique({ where: { email: session.user.email } });
 ```
-Take the user's id (or "who did this") from the session rather than the form (point 4 above), since anyone can send a form with someone else's id in it. (`changePassword` in `dbActions.ts` still takes the email from the form; #38 fixes it, so it isn't a good one to copy.)
+Take the user's id (or "who did this") from the session rather than the form (point 4 above), since anyone can send a form with someone else's id in it. (`changePassword` in `dbActions.ts` still takes the email from the form; #52 fixes it, so it isn't a good one to copy.)
 
 ### Saving
 A simple place for anything that creates, changes or deletes data is a `'use server'` function in `src/lib/dbActions.ts`, called from the form. A request can reach that function without going through your page, so it works best when the function itself does every check (point 4 above). `addMaterial` in `src/lib/dbActions.ts` is a working example you can copy:
@@ -104,7 +104,7 @@ Bootstrap shows a field's red `invalid-feedback` message only when the input rig
 If people should reach the page from the menu, add a link in `src/components/Navbar.tsx` (and `src/components/Footer.tsx` if it belongs there). Links to signed-in pages usually show only when someone is signed in, the same way the existing links do.
 
 ## 5. Add a Test
-M2 asks for a Playwright test for every page. A simple one opens the page and checks its heading. `tests/john-pages.spec.ts` shows how to sign in as a demo user first, and `tests/upload.spec.ts` shows how to fill in a form and check both a save and a refused entry.
+M2 and M3 ask for a Playwright test for every page. A simple one opens the page and checks its heading. `tests/john-pages.spec.ts` shows how to sign in as a demo user first, and `tests/upload.spec.ts` shows how to fill in a form and check both a save and a refused entry.
 
 The tests remember sign-ins in `tests/playwright-auth-sessions/`. If sign-in behaves oddly after the sign-in page changes, clear it with `rm -rf tests/playwright-auth-sessions/*` and run the tests again.
 

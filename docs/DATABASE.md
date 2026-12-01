@@ -48,33 +48,33 @@ Browser ◀── { ok: true } or { ok: false, message } ──┘
 ```
 The browser's checks are for convenience. A request can reach a server action without the form, so the server action repeats every check. `addMaterial` in `src/lib/dbActions.ts` (#26) is a working example you can copy.
 
-One upload, start to finish: the student fills in the Upload form → `addMaterial` checks sign-in, the fields and the link's host (`src/lib/allowedHosts.ts`), finds the student's User row by email, confirms the offering exists → one new row in `Material` → the form shows "Uploaded". Later, #33's course page reads that row and lists it.
+One upload, start to finish: the student fills in the Upload form → `addMaterial` checks sign-in, the fields and the link's host (`src/lib/allowedHosts.ts`), finds the student's User row by email, confirms the offering exists → one new row in `Material` → the form shows "Uploaded". The course page (`/courses/[id]`, #32) then reads that row and lists it.
 
 ## The Tables
 A row can only point at a row that already exists. That's why some issues wait on others: a bookmark needs a material to point at, and a material needs an offering.
 
 | Table | One row is | Points at | Status |
 |---|---|---|---|
-| `User` | an account: email, password hash, role | | live (template). #35 adds the `INSTRUCTOR` role |
+| `User` | an account: email, password hash, role | | live (template). #35 added the `INSTRUCTOR` role |
 | `Course` | a UH course, like ICS 314 | | live (M1) |
-| `Instructor` | a person who teaches | a `User`, once #35 links accounts | live (#25) |
+| `Instructor` | a person who teaches | a `User`, once an admin links the account (#35) | live (#25) |
 | `Offering` | one course in one semester with one instructor | `Course`, `Instructor` | live (#25) |
-| `Material` | one shared link, with a `hidden` flag | `Offering`, `User` (the uploader) | live (#26). #35 adds an outdated note |
-| `SavedCourse` | a student saved a course | `User`, `Course` | planned (#27) |
-| `Rating` | a student's 1 to 5 score | `User`, and a `Course` or an `Instructor` | planned (#32) |
-| `Report` | a student reported a material, with a reason and a status | `Material`, `User` | planned (#34) |
-| `Bookmark` | a student bookmarked a material | `User`, `Material` | planned (#36) |
+| `Material` | one shared link, with a `hidden` flag | `Offering`, `User` (the uploader) | live (#26). #35 added the outdated note, which Mark outdated sets (#38) |
+| `_CourseToUser` | a student saved a course | `User`, `Course` | live (#27). Prisma makes this table for `User.saved` and `Course.user`; there's no model for it in `schema.prisma` |
+| `Bookmark` | a student bookmarked a material | `User`, `Material` | live (#36) |
+| `Rating` | a student's 1 to 5 score for a material | `User`, `Material` | planned for M3 (#47) |
 
 ```
-Course ◀── Offering ──▶ Instructor
-              ▲
-           Material ──▶ User (uploader)
-            ▲      ▲
-       Report    Bookmark          SavedCourse ──▶ Course
-                                   Rating ──▶ Course or Instructor
-       (each of these also points at the User who made it)
+Course ◀── Offering ──▶ Instructor ──▶ User (once linked)
+   ▲          ▲
+   │       Material ──▶ User (uploader)
+   │        ▲      ▲
+   │   Bookmark   Rating (M3, planned)
+   │
+_CourseToUser (saved courses) ──▶ User
+       (Bookmark and Rating also point at the User who made them)
 ```
-The issue that adds a planned table decides its exact columns; the table above is the plan from the M2 issues.
+Rating's exact columns are decided in #47, the issue that adds it.
 
 ### What the Rows Look Like
 A row doesn't store another row's name, only its id number. On a freshly seeded laptop the ids come out like this (yours can differ):
@@ -95,24 +95,36 @@ A row doesn't store another row's name, only its id number. On a freshly seeded 
 When john@foo.com (User id 2) uploads notes for ICS 314, Fall 2026, Instructor A, the new `Material` row stores `offeringId: 1` and `uploaderId: 2`, plus its own title, type, link and `hidden: false`. A page that lists it follows the numbers back with `include` to show "ICS 314", "Instructor A" and the uploader's email. That's all "points at" means.
 
 ### Which Issue Reads and Writes What
+Done in M2:
+
 | Issue | Reads | Writes |
 |---|---|---|
-| #26 Upload (done) | Course, Offering, Instructor | Material |
-| #27 Save courses | Course, SavedCourse | SavedCourse |
+| #26 Upload | Course, Offering, Instructor | Material |
+| #27 Save courses | Course, saved courses | saved courses (`_CourseToUser`) |
+| #28 Landing search | Course | nothing |
 | #31 Admin offerings | Course, Instructor | Offering, Instructor |
-| #32 Ratings | Course, Instructor, Rating | Rating |
-| #33 Course pages | Course, Offering, Instructor, Material (not hidden) | nothing |
-| #34 Reports | Material, Report | Report, Material's `hidden` flag |
-| #35 Instructor accounts | User, Instructor, Material, Report | User's role, Instructor's `userId`, Material's outdated note and `hidden` flag, Report |
+| #32 Course pages | Course, Offering, Instructor, Material (not hidden), Bookmark | nothing |
+| #35 Instructor accounts | User, Instructor | User's role, Instructor's `userId` |
 | #36 Bookmarks | Material, Bookmark | Bookmark |
-| #38 Demo logins and data safety | User | User (passwords) |
+| #38 Mark outdated | User, Instructor, Material | Material's outdated note |
 
-#10, #13, #28, #37 and #39 don't touch the database in M2. Every "Writes" goes through a server action in `src/lib/dbActions.ts`.
+Planned for M3:
+
+| Issue | Reads | Writes |
+|---|---|---|
+| #34 Admin adds courses | Course | Course |
+| #47 Rate a material | Material, Rating | Rating (new table) |
+| #48 Admin finishing touches | Material | Material's `hidden` flag |
+| #49 Instructor request at sign-up | User | a new field on User |
+| #50 Profile shows real data | User, Material, Bookmark, saved courses | nothing |
+| #52 Safe Change password | User | User (password) |
+
+#10 (Profile layout), #13, #37 and #39 don't touch the database. Every "Writes" goes through a server action in `src/lib/dbActions.ts`.
 
 ## Things That Trip People Up
-- **There's no `session.user.id`.** The session has the user's email and role only (`src/lib/authOptions.ts` does add an id, but that file is an unused template leftover; the app uses `src/lib/auth.ts`). Find the User row with `prisma.user.findUnique({ where: { email: session.user.email } })`. (`changePassword` in `dbActions.ts` still takes the email from the form; #38 fixes it, so it isn't a good one to copy.)
-- **Semesters and instructors come from `Offering`.** Course's old `instructor` and `semester` lists are from M1, unused now, and will be dropped in M3.
-- **Hidden materials stay out of student views.** Adding `hidden: false` when listing materials keeps them out (#34's Remove sets it).
+- **There's no `session.user.id`.** The session has the user's email and role only (`src/lib/authOptions.ts` does add an id, but that file is an unused template leftover; the app uses `src/lib/auth.ts`). Find the User row with `prisma.user.findUnique({ where: { email: session.user.email } })`. (`changePassword` in `dbActions.ts` still takes the email from the form; #52 fixes it, so it isn't a good one to copy.)
+- **Semesters and instructors come from `Offering`.** Course's old `instructor` and `semester` lists are from M1 and unused now; dropping them is an optional M3 issue (#60).
+- **Hidden materials stay out of student views.** Adding `hidden: false` when listing materials keeps them out (the admin Remove button in #48 sets it).
 - **Only select what you need from `User`.** `include: { uploader: true }` brings the password hash along; use `uploader: { select: { email: true } }`.
 
 ## Changing the Database
