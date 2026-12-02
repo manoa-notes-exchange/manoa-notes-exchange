@@ -45,10 +45,6 @@ model Course {
   // instead; #60 can drop this column later.
   rating     Decimal        @default(5.0)
   // Old M1 lists, no longer used after #25 (offerings replace them).
-  // Kept for now because the live site's old code still asks for them
-  // until the merge deploys. Drop both in a later migration.
-  instructor String[]
-  semester   String[]
   offerings  Offering[]
   user       User[]
   // Real ratings from students (#47).
