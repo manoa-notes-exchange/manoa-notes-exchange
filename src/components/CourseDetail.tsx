@@ -3,7 +3,7 @@
 // #32: the course page's layout, kept from the M1 sample page.
 // The page (src/app/courses/[id]/page.tsx) reads the database on the server
 // and hands this component plain data, the same way Search hands data to CourseCard.
-// Filters, Rate and Report stay as they are for now; they get wired up in M3.
+// Ratings are real since #47 (RateControl). Filters and Report get wired up in M3 (#51, #48).
 
 import {
   Badge,
@@ -15,9 +15,11 @@ import {
   Form,
   Row,
 } from 'react-bootstrap';
-import { ExclamationTriangleFill, Flag, Star } from 'react-bootstrap-icons';
+import { ExclamationTriangleFill, Flag } from 'react-bootstrap-icons';
 import BookmarkButton from '@/components/BookmarkButton';
+import RatingStars from '@/components/RatingStars';
 import MarkOutdatedButton from '@/components/MarkOutdatedButton';
+import RateControl from '@/components/RateControl';
 
 export type CourseDetailMaterial = {
   id: number;
@@ -31,12 +33,16 @@ export type CourseDetailMaterial = {
   host: string;
   bookmarked: boolean;
   canManage: boolean; // #38: this viewer may mark it outdated
+  ratingAverage: number; // #47: average stars, 0 when nobody has rated it
+  ratingCount: number;
+  yourRating: number | null; // #47: this viewer's stars, null if they haven't rated
 };
 
 type CourseDetailProps = {
+  courseId: number;
   courseCode: string;
   courseName: string;
-  rating: number;
+  courseRating: { average: number; count: number; yours: number | null }; // #47
   materials: CourseDetailMaterial[];
   instructors: string[];
   types: string[];
@@ -44,16 +50,15 @@ type CourseDetailProps = {
 };
 
 const CourseDetail = ({
+  courseId,
   courseCode,
   courseName,
-  rating,
+  courseRating,
   materials,
   instructors,
   types,
   offeredIn,
 }: CourseDetailProps) => {
-  const stars = Math.max(0, Math.min(5, Math.round(rating)));
-
   return (
     <Container className="course-page py-4">
       <Breadcrumb>
@@ -69,12 +74,21 @@ const CourseDetail = ({
             {courseName}
           </h1>
 
-          <div className="mb-4">
-            <span className="star-rating">
-              {'★'.repeat(stars)}
-              {'☆'.repeat(5 - stars)}
-            </span>
-            <span className="text-secondary ms-2">course rating</span>
+          {/* #47: the real course average from students' ratings (rated in the sidebar). */}
+          <div className="mb-4 d-flex align-items-center gap-2">
+            {courseRating.count > 0 ? (
+              <>
+                <RatingStars rating={courseRating.average} />
+                <span className="text-secondary">
+                  {courseRating.average.toFixed(1)}
+                  {' course rating · '}
+                  {courseRating.count}
+                  {courseRating.count === 1 ? ' rating' : ' ratings'}
+                </span>
+              </>
+            ) : (
+              <span className="text-secondary">No course ratings yet</span>
+            )}
           </div>
 
           {/* Filters show real choices; making them filter comes in M3 (#33). */}
@@ -159,14 +173,21 @@ const CourseDetail = ({
                     materialId={material.id}
                     initialBookmarked={material.bookmarked}
                   />
-                  <Button className="resource-button" variant="outline-success">
-                    <Star className="me-1" />
-                    Rate
-                  </Button>
                   <Button className="report-button ms-auto" variant="link">
                     <Flag className="me-1" />
                     Report
                   </Button>
+                </div>
+
+                {/* #47: rate this material 1 to 5; the average updates right away. */}
+                <div className="mt-3">
+                  <RateControl
+                    kind="material"
+                    id={material.id}
+                    average={material.ratingAverage}
+                    count={material.ratingCount}
+                    yourStars={material.yourRating}
+                  />
                 </div>
 
                 {/* #38: only the offering's instructor and admins see this. */}
@@ -212,31 +233,20 @@ const CourseDetail = ({
             </Card.Body>
           </Card>
 
-          {/* Saving ratings comes in M3. */}
+          {/* #47: students rate the course itself. No instructor ratings,
+              per the professor's M2 feedback (they end up all 1s and 5s). */}
           <Card className="sidebar-card">
             <Card.Header>
               <strong>Rate this course</strong>
             </Card.Header>
             <Card.Body>
-              <Form>
-                <Form.Group className="mb-3">
-                  <Form.Label>Your rating</Form.Label>
-                  <Form.Select defaultValue="5">
-                    <option value="5">5 stars</option>
-                    <option value="4">4 stars</option>
-                    <option value="3">3 stars</option>
-                    <option value="2">2 stars</option>
-                    <option value="1">1 star</option>
-                  </Form.Select>
-                </Form.Group>
-                <Form.Group className="mb-3">
-                  <Form.Label>Instructor (optional)</Form.Label>
-                  <Form.Select>
-                    {instructors.map((name) => <option key={name}>{name}</option>)}
-                  </Form.Select>
-                </Form.Group>
-                <Button className="manoa-button" type="submit">Submit rating</Button>
-              </Form>
+              <RateControl
+                kind="course"
+                id={courseId}
+                average={courseRating.average}
+                count={courseRating.count}
+                yourStars={courseRating.yours}
+              />
             </Card.Body>
           </Card>
         </Col>

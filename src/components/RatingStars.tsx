@@ -11,7 +11,7 @@ const RatingStars = ({ rating }: RatingStarsProps) => {
         <span
             className="stars"
             role="img"
-            aria-label={`Rated ${rating} out of 5`}
+            aria-label={`Rated ${rating.toFixed(1)} out of 5`}
         >
             {'★'.repeat(fullStars)}
             {hasHalfStar && <span className="halfStar">★</span>}

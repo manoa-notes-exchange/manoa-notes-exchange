@@ -29,7 +29,7 @@ const semesterKey = (semester: string) => {
 const sortSemesters = (semesters: string[]) => [...semesters].sort((a, b) => semesterKey(a) - semesterKey(b));
 
 const Search = async ({ searchParams }: { searchParams: Promise<SearchParams> }) => {
-  const [params, courses, session] = await Promise.all([
+  const [params, courses, session, ratingTotals] = await Promise.all([
     searchParams,
     // Semesters come from offerings since #25. `select` names only the
     // columns Search needs, so Course's old `instructor` and `semester`
@@ -40,12 +40,21 @@ const Search = async ({ searchParams }: { searchParams: Promise<SearchParams> })
         id: true,
         courseCode: true,
         courseName: true,
-        rating: true,
         offerings: { select: { semester: true } },
       },
     }),
     auth(),
+    // #47: real course ratings (average + count per course) instead of the fixed seed number.
+    prisma.courseRating.groupBy({
+      by: ['courseId'],
+      _avg: { stars: true },
+      _count: { _all: true },
+    }),
   ]);
+  const ratingOf = new Map<number, { average: number; count: number }>(ratingTotals.map((row) => [
+    row.courseId,
+    { average: row._avg.stars ?? 0, count: row._count._all },
+  ]));
   const savedCourses = session?.user?.email
     ? await prisma.user.findUnique({
       where: { email: session.user.email },
@@ -95,7 +104,8 @@ const Search = async ({ searchParams }: { searchParams: Promise<SearchParams> })
                   courseId={course.id}
                   courseCode={course.courseCode}
                   courseName={course.courseName}
-                  rating={Number(course.rating)}
+                  rating={ratingOf.get(course.id)?.average ?? 0}
+                  ratingCount={ratingOf.get(course.id)?.count ?? 0}
                   semesters={semestersOf(course)}
                   isSaved={savedCourseCodes.has(course.courseCode)}
                 />
