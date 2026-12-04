@@ -7,18 +7,10 @@ import { notFound } from 'next/navigation';
 import CourseDetail from '@/components/CourseDetail';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { linkLabel } from '@/lib/linkLabel';
 
 type CoursePageProps = {
   params: Promise<{ id: string }>;
-};
-
-/** The site part of a link, for example drive.google.com, shown next to each material. */
-const linkHost = (link: string) => {
-  try {
-    return new URL(link).hostname;
-  } catch {
-    return '';
-  }
 };
 
 const CoursePage = async ({ params }: CoursePageProps) => {
@@ -131,7 +123,7 @@ const CoursePage = async ({ params }: CoursePageProps) => {
       outdatedNote: material.outdatedNote,
       semester,
       instructor,
-      host: linkHost(material.link),
+      linkLabel: linkLabel(material.link),
       bookmarked: bookmarkedIds.has(material.id),
       canManage: canManage(instructorUserId),
       ratingAverage: materialRatingOf.get(material.id)?.average ?? 0,

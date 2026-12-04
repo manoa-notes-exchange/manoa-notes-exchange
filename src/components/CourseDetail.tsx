@@ -15,7 +15,7 @@ import {
   Form,
   Row,
 } from 'react-bootstrap';
-import { ExclamationTriangleFill, Flag } from 'react-bootstrap-icons';
+import { BoxArrowUpRight, ExclamationTriangleFill, Flag } from 'react-bootstrap-icons';
 import BookmarkButton from '@/components/BookmarkButton';
 import RatingStars from '@/components/RatingStars';
 import MarkOutdatedButton from '@/components/MarkOutdatedButton';
@@ -30,7 +30,7 @@ export type CourseDetailMaterial = {
   outdatedNote: string | null;
   semester: string;
   instructor: string;
-  host: string;
+  linkLabel: string; // #47: e.g. "Open in Google Docs", built from the link
   bookmarked: boolean;
   canManage: boolean; // #38: this viewer may mark it outdated
   ratingAverage: number; // #47: average stars, 0 when nobody has rated it
@@ -139,17 +139,25 @@ const CourseDetail = ({
               <Card.Body>
                 <div className="d-flex justify-content-between align-items-start">
                   <div>
-                    <Card.Title className="resource-title">
-                      {/* Opens in a new tab and passes nothing back to our page (#26 safety). */}
-                      <a href={material.link} target="_blank" rel="noopener noreferrer nofollow">
-                        {material.title}
-                      </a>
-                    </Card.Title>
+                    {/* #47: the title on its own line, with the link under it. */}
+                    <Card.Title className="resource-title fw-bold">{material.title}</Card.Title>
                     <Card.Text className="text-secondary mb-1">
                       {material.semester}
                       {' · '}
                       {material.instructor}
-                      {material.host && ` · ${material.host}`}
+                    </Card.Text>
+                    <Card.Text className="mb-1">
+                      {/* Opens in a new tab and passes nothing back to our page (#26 safety). */}
+                      <a
+                        className="resource-link"
+                        href={material.link}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        aria-label={`${material.linkLabel}: ${material.title} (opens in a new tab)`}
+                      >
+                        {material.linkLabel}
+                        <BoxArrowUpRight className="ms-1" aria-hidden="true" />
+                      </a>
                     </Card.Text>
                     {material.description && (
                       <Card.Text className="mb-1">{material.description}</Card.Text>
@@ -167,6 +175,17 @@ const CourseDetail = ({
                   <Badge className="resource-badge">{material.type}</Badge>
                 </div>
 
+                {/* #47: rate this material 1 to 5; the average updates right away. */}
+                <div className="mt-3">
+                  <RateControl
+                    kind="material"
+                    id={material.id}
+                    average={material.ratingAverage}
+                    count={material.ratingCount}
+                    yourStars={material.yourRating}
+                  />
+                </div>
+
                 <div className="d-flex align-items-center flex-wrap gap-2 mt-3">
                   {/* Real material id, so bookmarks land on My Home (#36). */}
                   <BookmarkButton
@@ -177,17 +196,6 @@ const CourseDetail = ({
                     <Flag className="me-1" />
                     Report
                   </Button>
-                </div>
-
-                {/* #47: rate this material 1 to 5; the average updates right away. */}
-                <div className="mt-3">
-                  <RateControl
-                    kind="material"
-                    id={material.id}
-                    average={material.ratingAverage}
-                    count={material.ratingCount}
-                    yourStars={material.yourRating}
-                  />
                 </div>
 
                 {/* #38: only the offering's instructor and admins see this. */}
