@@ -18,6 +18,8 @@ const AdminPage = async () => {
         id: true,
         courseCode: true,
         courseName: true,
+        // #56: how many materials each course has, so Delete only shows for empty courses.
+        offerings: { select: { _count: { select: { materials: true } } } },
       },
       orderBy: {
         courseCode: 'asc',
@@ -88,7 +90,10 @@ const AdminPage = async () => {
   return (
     <main>
       <AdminDashboard
-        courses={courses}
+        courses={courses.map(({ offerings, ...course }) => ({
+          ...course,
+          materialCount: offerings.reduce((sum, offering) => sum + offering._count.materials, 0),
+        }))}
         instructors={instructors}
         users={users}
         reports={reports}

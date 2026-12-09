@@ -20,6 +20,7 @@ import { ValidationError } from 'yup';
 import {
   addCourse,
   addOffering,
+  deleteCourse,
   dismissInstructorRequest,
   keepReportedMaterial,
   makeInstructor,
@@ -43,6 +44,8 @@ interface CourseOption {
   id: number;
   courseCode: string;
   courseName: string;
+  // #56: materials in this course. Only courses with none can be deleted.
+  materialCount: number;
 }
 
 interface InstructorOption {
@@ -78,6 +81,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   reports,
 }) => {
   const router = useRouter();
+  // #56: which course is waiting for delete confirmation, or being deleted.
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingCourseId, setDeletingCourseId] = useState<number | null>(null);
   // #48: which report is being kept or removed right now, and the result message.
   const [reviewingReportId, setReviewingReportId] = useState<number | null>(null);
   const [reportFeedback, setReportFeedback] = useState<{
@@ -145,7 +151,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (!result.ok) {
         setCourseFeedback({ variant: 'danger', message: result.message });
       } else {
-        setCourseList((prev) => [...prev, result.course].sort((a, b) => a.courseCode.localeCompare(b.courseCode)));
+        setCourseList((prev) => [...prev, { ...result.course, materialCount: 0 }].sort((a, b) => a.courseCode.localeCompare(b.courseCode)));
         setCourseId(String(result.course.id));
         setNewCourseCode('');
         setNewCourseName('');
@@ -271,6 +277,31 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
       });
     } finally {
       setDismissingUserId(null);
+    }
+  };
+
+  // #56: deletes an empty course (no materials) and its semesters. The server checks again.
+  const handleDeleteCourse = async (course: CourseOption) => {
+    setCourseFeedback(null);
+    setDeletingCourseId(course.id);
+    try {
+      const result = await deleteCourse(course.id);
+      if (!result.ok) {
+        setCourseFeedback({ variant: 'danger', message: result.message });
+      } else {
+        setCourseList((prev) => prev.filter((c) => c.id !== course.id));
+        if (courseId === String(course.id)) {
+          const next = courseList.find((c) => c.id !== course.id);
+          setCourseId(next ? String(next.id) : '');
+        }
+        setCourseFeedback({ variant: 'success', message: `Deleted ${course.courseCode}.` });
+        router.refresh();
+      }
+    } catch {
+      setCourseFeedback({ variant: 'danger', message: 'Something went wrong while deleting the course.' });
+    } finally {
+      setDeletingCourseId(null);
+      setConfirmDeleteId(null);
     }
   };
 
@@ -575,6 +606,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <tr>
                 <th>Course code</th>
                 <th>Course name</th>
+                <th>Materials</th>
+                <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -582,6 +615,41 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <tr key={course.id}>
                   <td className="fw-semibold">{course.courseCode}</td>
                   <td>{course.courseName}</td>
+                  <td>{course.materialCount}</td>
+                  <td className="text-end">
+                    {course.materialCount === 0 && (
+                      confirmDeleteId === course.id ? (
+                        <span className="d-inline-flex align-items-center gap-2">
+                          <span className="small">Delete {course.courseCode} and its semesters?</span>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            disabled={deletingCourseId !== null}
+                            onClick={() => handleDeleteCourse(course)}
+                          >
+                            {deletingCourseId === course.id ? 'Deleting...' : 'Yes, delete'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline-secondary"
+                            disabled={deletingCourseId !== null}
+                            onClick={() => setConfirmDeleteId(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </span>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline-danger"
+                          aria-label={`Delete ${course.courseCode}`}
+                          onClick={() => setConfirmDeleteId(course.id)}
+                        >
+                          Delete
+                        </Button>
+                      )
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

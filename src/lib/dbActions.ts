@@ -856,3 +856,46 @@ export async function keepReportedMaterial(reportId: number): Promise<AdminActio
   revalidatePath('/admin');
   return { ok: true };
 }
+
+/**
+ * #56: admin only. Deletes a course that has no materials, together with its
+ * offerings (semesters). Ratings and saves of the course go with it.
+ * A course with any materials, even removed (hidden) ones, is refused, so no
+ * shared material is ever deleted this way.
+ */
+export async function deleteCourse(courseId: number): Promise<AdminActionResult> {
+  const admin = await signedInAdmin();
+  if (!admin) {
+    return { ok: false, message: 'Only admins can delete courses.' };
+  }
+  if (!Number.isInteger(courseId)) {
+    return { ok: false, message: 'That course could not be found.' };
+  }
+
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: { courseCode: true },
+  });
+  if (!course) {
+    return { ok: false, message: 'That course could not be found.' };
+  }
+
+  const materialCount = await prisma.material.count({ where: { offering: { courseId } } });
+  if (materialCount > 0) {
+    return {
+      ok: false,
+      message: `${course.courseCode} has ${materialCount} ${materialCount === 1 ? 'material' : 'materials'}, so it can't be deleted.`,
+    };
+  }
+
+  await prisma.$transaction([
+    prisma.offering.deleteMany({ where: { courseId } }),
+    prisma.course.delete({ where: { id: courseId } }),
+  ]);
+
+  revalidatePath('/admin');
+  revalidatePath('/search');
+  revalidatePath('/upload');
+  revalidatePath('/home');
+  return { ok: true };
+}

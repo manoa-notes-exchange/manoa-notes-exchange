@@ -89,3 +89,23 @@ test('admin can add a new course and sees duplicate warning (#34)', async ({ get
     adminPage.locator('.alert-danger'),
   ).toBeVisible({ timeout: 10000 });
 });
+
+test('admin can delete an empty course (#56)', async ({ getUserPage }) => {
+  const adminPage = await getUserPage('admin@foo.com', 'changeme');
+  const uniqueNum = String(Math.floor(100 + Math.random() * 899));
+  const courseCode = `DEL ${uniqueNum}`;
+
+  await adminPage.goto('http://localhost:3000/admin');
+  await openCoursesTab(adminPage);
+  await adminPage.getByLabel('Course code').fill(courseCode);
+  await adminPage.getByLabel('Course name').fill('Playwright Delete Test');
+  await adminPage.getByRole('button', { name: 'Add course' }).click();
+  await expect(adminPage.getByText(`Added ${courseCode} (Playwright Delete Test).`)).toBeVisible({ timeout: 10000 });
+
+  const row = adminPage.locator('tr', { hasText: courseCode });
+  await row.getByRole('button', { name: `Delete ${courseCode}` }).click();
+  await row.getByRole('button', { name: 'Yes, delete' }).click();
+  await expect(adminPage.getByText(`Deleted ${courseCode}.`)).toBeVisible({ timeout: 10000 });
+  await expect(adminPage.locator('tr', { hasText: courseCode })).toHaveCount(0);
+});
+

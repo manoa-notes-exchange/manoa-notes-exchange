@@ -67,7 +67,9 @@ const Search = async ({ searchParams }: { searchParams: Promise<SearchParams> })
   );
   const departments = [...new Set(courses.map((course) => courseDepartment(course.courseCode)))].sort();
   const departmentParam = firstValue(params.department);
-  const department = departmentParam === undefined ? (departments[0] ?? '') : departmentParam;
+  // Opens on "All departments" (#56). It used to pick the first department
+  // alphabetically, which hid ICS once a course like ENG 100 was added.
+  const department = departmentParam ?? '';
   const selectedCourseNumber = firstValue(params.courseNumber)?.trim() ?? '';
   const semester = firstValue(params.semester) ?? '';
   const semesters = sortSemesters([...new Set(courses.flatMap(semestersOf))]);
