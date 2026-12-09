@@ -27,6 +27,8 @@ const ProfilePage = async () => {
         },
       },
       materials: {
+        // Removed (hidden) materials don't show here either (#48, #56).
+        where: { hidden: false },
         orderBy: {
           createdAt: 'desc',
         },
@@ -53,6 +55,8 @@ const ProfilePage = async () => {
         },
       },
       materialRatings: {
+        // Ratings of removed (hidden) materials are kept but not listed (#56).
+        where: { material: { hidden: false } },
         orderBy: {
           updatedAt: 'desc',
         },

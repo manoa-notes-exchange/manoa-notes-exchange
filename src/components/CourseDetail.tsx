@@ -296,19 +296,33 @@ const CourseDetail = ({
           {materials.length === 0 ? (
             <Card className="resource-card mb-3">
               <Card.Body>
-                <Card.Text>
-                  No materials yet for
-                  {' '}
-                  {courseCode}
-                  . Be the first to share one.
-                </Card.Text>
+                {offeredIn.length === 0 ? (
+                  // #56: Upload only lists courses with a semester (offering), so
+                  // inviting an upload here would lead to a course that isn't in the menu.
+                  <Card.Text>
+                    No semesters have been added for
+                    {' '}
+                    {courseCode}
+                    {' '}
+                    yet, so materials can&apos;t be shared here. Check back soon.
+                  </Card.Text>
+                ) : (
+                  <>
+                    <Card.Text>
+                      No materials yet for
+                      {' '}
+                      {courseCode}
+                      . Be the first to share one.
+                    </Card.Text>
 
-                <Button
-                  className="manoa-button"
-                  href="/upload"
-                >
-                  Upload a material
-                </Button>
+                    <Button
+                      className="manoa-button"
+                      href="/upload"
+                    >
+                      Upload a material
+                    </Button>
+                  </>
+                )}
               </Card.Body>
             </Card>
           ) : filteredMaterials.length === 0 ? (
