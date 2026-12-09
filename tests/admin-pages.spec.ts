@@ -54,3 +54,31 @@ test('admin can add a semester offering and sees duplicate warning', async ({ ge
     adminPage.getByText(/already exists\./),
   ).toBeVisible({ timeout: 10000 });
 });
+
+test('admin can add a new course and sees duplicate warning (#34)', async ({ getUserPage }) => {
+  const adminPage = await getUserPage('admin@foo.com', 'changeme');
+  const uniqueNum = String(Math.floor(100 + Math.random() * 899));
+  const courseCode = `TST ${uniqueNum}`;
+  const courseName = `Playwright Test Course ${uniqueNum}`;
+
+  await adminPage.goto('http://localhost:3000/admin');
+  await adminPage.getByRole('tab', { name: 'Courses and semesters' }).click();
+  await expect(adminPage.getByText('Add a course')).toBeVisible({ timeout: 10000 });
+
+  await adminPage.getByLabel('Course code').fill(courseCode);
+  await adminPage.getByLabel('Course name').fill(courseName);
+  await adminPage.getByRole('button', { name: 'Add course' }).click();
+
+  await expect(
+    adminPage.getByText(`Added ${courseCode} (${courseName}).`),
+  ).toBeVisible({ timeout: 10000 });
+
+  // Attempting to add the same course code again shows a duplicate error
+  await adminPage.getByLabel('Course code').fill(courseCode);
+  await adminPage.getByLabel('Course name').fill(courseName);
+  await adminPage.getByRole('button', { name: 'Add course' }).click();
+
+  await expect(
+    adminPage.locator('.alert-danger'),
+  ).toBeVisible({ timeout: 10000 });
+});
