@@ -6,7 +6,7 @@ import { Role } from '@prisma/client';
 import { ValidationError } from 'yup';
 import { prisma } from './prisma';
 import { auth } from './auth';
-import { AddCourseSchema, UploadMaterialSchema } from './validationSchemas';
+import { AddCourseSchema, REPORT_REASONS, UploadMaterialSchema } from './validationSchemas';
 
 /**
  * Creates a new user in the database.
@@ -744,4 +744,115 @@ export async function rateCourse(courseId: number, stars: number): Promise<RateR
   revalidatePath(`/courses/${courseId}`);
   revalidatePath('/search');
   return { ok: true, average: totals._avg.stars ?? stars, count: totals._count._all, stars };
+}
+
+// #48: reports and removing materials. A signed-in user reports a material once,
+// with one of the reasons below. An admin then keeps it (closes the report) or
+// removes it. Removing only hides the material (Material.hidden), so nothing is
+// deleted and ratings and bookmarks stay in the database.
+
+export type ReportResult =
+  | { ok: true }
+  | { ok: false; message: string; signIn?: boolean };
+
+/** Saves the signed-in user's report of one material. Who is reporting comes from the session. */
+export async function reportMaterial(materialId: number, reason: string): Promise<ReportResult> {
+  const userId = await signedInUserId();
+  if (userId === null) {
+    return { ok: false, message: 'Please sign in to report materials.', signIn: true };
+  }
+  if (!(REPORT_REASONS as readonly string[]).includes(reason)) {
+    return { ok: false, message: 'Please choose a reason from the list.' };
+  }
+  if (!Number.isInteger(materialId)) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  const material = await prisma.material.findUnique({
+    where: { id: materialId },
+    select: { hidden: true },
+  });
+  if (!material || material.hidden) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  // One report per user per material (@@unique in the schema). Reporting again
+  // keeps the first report as it was, so a double click can't create two.
+  await prisma.report.upsert({
+    where: { userId_materialId: { userId, materialId } },
+    create: { userId, materialId, reason },
+    update: {},
+  });
+  revalidatePath('/admin');
+  return { ok: true };
+}
+
+/** The signed-in user if they are an admin, otherwise null. */
+const signedInAdmin = async () => {
+  const session = await auth();
+  const email = session?.user?.email;
+  if (!email) {
+    return null;
+  }
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, role: true } });
+  return user && user.role === Role.ADMIN ? user : null;
+};
+
+export type AdminActionResult = { ok: true } | { ok: false; message: string };
+
+/**
+ * Admin only: hides a material from every page and closes its open reports as REMOVED.
+ * Used by the Remove button on the course page and by Remove on the Reports tab.
+ */
+export async function removeMaterial(materialId: number): Promise<AdminActionResult> {
+  const admin = await signedInAdmin();
+  if (!admin) {
+    return { ok: false, message: 'Only admins can remove materials.' };
+  }
+  if (!Number.isInteger(materialId)) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  const material = await prisma.material.findUnique({
+    where: { id: materialId },
+    select: { offering: { select: { courseId: true } } },
+  });
+  if (!material) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  await prisma.$transaction([
+    prisma.material.update({ where: { id: materialId }, data: { hidden: true } }),
+    prisma.report.updateMany({
+      where: { materialId, status: 'OPEN' },
+      data: { status: 'REMOVED', resolvedAt: new Date() },
+    }),
+  ]);
+
+  revalidatePath(`/courses/${material.offering.courseId}`);
+  revalidatePath('/home');
+  revalidatePath('/admin');
+  return { ok: true };
+}
+
+/** Admin only: closes one report and leaves the material up. */
+export async function keepReportedMaterial(reportId: number): Promise<AdminActionResult> {
+  const admin = await signedInAdmin();
+  if (!admin) {
+    return { ok: false, message: 'Only admins can review reports.' };
+  }
+  if (!Number.isInteger(reportId)) {
+    return { ok: false, message: 'That report could not be found.' };
+  }
+
+  const closed = await prisma.report.updateMany({
+    where: { id: reportId, status: 'OPEN' },
+    data: { status: 'KEPT', resolvedAt: new Date() },
+  });
+  if (closed.count === 0) {
+    return { ok: false, message: 'That report was already reviewed.' };
+  }
+
+  revalidatePath('/admin');
+  return { ok: true };
 }

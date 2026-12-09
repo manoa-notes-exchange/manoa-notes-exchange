@@ -66,6 +66,15 @@ const CoursePage = async ({ params }: CoursePageProps) => {
     : [];
   const bookmarkedIds = new Set(bookmarks.map((bookmark) => bookmark.materialId));
 
+  // #48: which materials the signed-in user already reported, so Report shows "Reported" instead.
+  const reports = email && materialIds.length > 0
+    ? await prisma.report.findMany({
+      where: { user: { email }, materialId: { in: materialIds } },
+      select: { materialId: true },
+    })
+    : [];
+  const reportedIds = new Set(reports.map((report) => report.materialId));
+
   // #47: real ratings. Averages and counts for the course and each material,
   // plus the signed-in student's own ratings so the stars show what they picked.
   const [courseTotals, materialTotals, myCourseRating, myMaterialRatings] = await Promise.all([
@@ -126,6 +135,9 @@ const CoursePage = async ({ params }: CoursePageProps) => {
       linkLabel: linkLabel(material.link),
       bookmarked: bookmarkedIds.has(material.id),
       canManage: canManage(instructorUserId),
+      // #48: only admins see Remove. removeMaterial checks the role again on the server.
+      canRemove: viewer?.role === 'ADMIN',
+      reported: reportedIds.has(material.id),
       ratingAverage: materialRatingOf.get(material.id)?.average ?? 0,
       ratingCount: materialRatingOf.get(material.id)?.count ?? 0,
       yourRating: myStarsOf.get(material.id) ?? null,

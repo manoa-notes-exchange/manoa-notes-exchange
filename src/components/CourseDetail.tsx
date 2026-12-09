@@ -14,12 +14,13 @@ import {
 import {
   BoxArrowUpRight,
   ExclamationTriangleFill,
-  Flag,
 } from 'react-bootstrap-icons';
 import BookmarkButton from '@/components/BookmarkButton';
 import RatingStars from '@/components/RatingStars';
 import MarkOutdatedButton from '@/components/MarkOutdatedButton';
 import RateControl from '@/components/RateControl';
+import ReportButton from '@/components/ReportButton';
+import RemoveMaterialButton from '@/components/RemoveMaterialButton';
 
 export type CourseDetailMaterial = {
   id: number;
@@ -33,6 +34,8 @@ export type CourseDetailMaterial = {
   linkLabel: string;
   bookmarked: boolean;
   canManage: boolean;
+  canRemove: boolean;
+  reported: boolean;
   ratingAverage: number;
   ratingCount: number;
   yourRating: number | null;
@@ -405,13 +408,15 @@ const CourseDetail = ({
                       initialBookmarked={material.bookmarked}
                     />
 
-                    <Button
-                      className="report-button ms-auto"
-                      variant="link"
-                    >
-                      <Flag className="me-1" />
-                      Report
-                    </Button>
+                    {material.canRemove && (
+                      <RemoveMaterialButton materialId={material.id} />
+                    )}
+
+                    <ReportButton
+                      materialId={material.id}
+                      materialTitle={material.title}
+                      alreadyReported={material.reported}
+                    />
                   </div>
 
                   {material.canManage && (

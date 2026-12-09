@@ -36,6 +36,8 @@ model User {
   // Ratings this account gave (#47).
   materialRatings     MaterialRating[]
   courseRatings       CourseRating[]
+  // Materials this account reported (#48).
+  reports             Report[]
 }
 
 model Course {
@@ -103,6 +105,8 @@ model Material {
   bookmarks      Bookmark[]
   // Star ratings from students (#47).
   ratings        MaterialRating[]
+  // Reports from students, reviewed by admins (#48).
+  reports        Report[]
 }
 
 model Bookmark {
@@ -150,4 +154,31 @@ model CourseRating {
 
   @@unique([userId, courseId])
   @@index([courseId])
+}
+
+// #48: what an admin decided about a report.
+// OPEN = waiting for review, KEPT = the material stays up, REMOVED = the material was hidden.
+enum ReportStatus {
+  OPEN
+  KEPT
+  REMOVED
+}
+
+// #48: a signed-in user flags a material for an admin to review, once per material.
+// Removing only hides the material (Material.hidden), so nothing is deleted.
+model Report {
+  id         Int          @id @default(autoincrement())
+  reason     String
+  status     ReportStatus @default(OPEN)
+  createdAt  DateTime     @default(now())
+  resolvedAt DateTime?
+
+  materialId Int
+  material   Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, materialId])
+  @@index([status])
 }

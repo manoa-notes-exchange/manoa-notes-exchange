@@ -51,3 +51,15 @@ export const AddCourseSchema = Yup.object({
 });
 
 export type AddCourseInput = Yup.InferType<typeof AddCourseSchema>;
+
+/**
+ * #48: the reasons a material can be reported. Shown in the Report form and checked
+ * again on the server in reportMaterial. "Outdated" is left out on purpose:
+ * instructors mark that (#38), and old material isn't against the rules.
+ */
+export const REPORT_REASONS = [
+  'Copied exam',
+  'Textbook pages',
+  'Spam or off-topic',
+  'Unsafe or suspicious link',
+] as const;

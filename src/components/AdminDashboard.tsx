@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Alert,
@@ -20,17 +21,22 @@ import {
   addCourse,
   addOffering,
   dismissInstructorRequest,
+  keepReportedMaterial,
   makeInstructor,
+  removeMaterial,
 } from '@/lib/dbActions';
 import { AddCourseSchema } from '@/lib/validationSchemas';
 
+// #48: one open report, as loaded by src/app/admin/page.tsx.
 interface ReportItem {
   id: number;
-  material: string;
-  course: string;
-  reportedBy: string;
   reason: string;
-  status: 'Open' | 'Resolved';
+  reportedOn: string;
+  reportedBy: string;
+  materialId: number;
+  materialTitle: string;
+  courseId: number;
+  courseCode: string;
 }
 
 interface CourseOption {
@@ -60,43 +66,24 @@ interface AdminDashboardProps {
   courses: CourseOption[];
   instructors: InstructorOption[];
   users: UserOption[];
+  reports: ReportItem[];
 }
 
 const NEW_INSTRUCTOR_OPTION = '__new__';
-
-const sampleReports: ReportItem[] = [
-  {
-    id: 1,
-    material: 'Final exam answers',
-    course: 'ICS 211',
-    reportedBy: 'student456',
-    reason: 'Looks like a real exam',
-    status: 'Open',
-  },
-  {
-    id: 2,
-    material: 'Chapter 3 scan',
-    course: 'MATH 307',
-    reportedBy: 'student789',
-    reason: 'Copied textbook pages',
-    status: 'Open',
-  },
-  {
-    id: 3,
-    material: 'Git notes',
-    course: 'ICS 314',
-    reportedBy: 'student321',
-    reason: 'Spam or off-topic',
-    status: 'Open',
-  },
-];
 
 const AdminDashboard: React.FC<AdminDashboardProps> = ({
   courses,
   instructors,
   users,
+  reports,
 }) => {
   const router = useRouter();
+  // #48: which report is being kept or removed right now, and the result message.
+  const [reviewingReportId, setReviewingReportId] = useState<number | null>(null);
+  const [reportFeedback, setReportFeedback] = useState<{
+    variant: 'success' | 'danger';
+    message: string;
+  } | null>(null);
   const [activeTab, setActiveTab] = useState<string>('reports');
   const [courseList, setCourseList] = useState<CourseOption[]>(courses);
   const [newCourseCode, setNewCourseCode] = useState<string>('');
@@ -287,6 +274,33 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  // #48: Keep closes the report and leaves the material up. Remove hides the
+  // material and closes every open report on it. Both check the admin role on the server.
+  const handleReviewReport = async (report: ReportItem, action: 'keep' | 'remove') => {
+    setReportFeedback(null);
+    setReviewingReportId(report.id);
+    try {
+      const result = action === 'keep'
+        ? await keepReportedMaterial(report.id)
+        : await removeMaterial(report.materialId);
+      if (!result.ok) {
+        setReportFeedback({ variant: 'danger', message: result.message });
+      } else {
+        setReportFeedback({
+          variant: 'success',
+          message: action === 'keep'
+            ? `Kept "${report.materialTitle}". The report is closed.`
+            : `Removed "${report.materialTitle}". It's hidden from every page.`,
+        });
+        router.refresh();
+      }
+    } catch {
+      setReportFeedback({ variant: 'danger', message: 'Something went wrong while reviewing the report.' });
+    } finally {
+      setReviewingReportId(null);
+    }
+  };
+
   return (
     <Container className="py-4">
       <h1 className="mb-3 fw-semibold">Admin</h1>
@@ -302,60 +316,84 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
           title={(
             <span>
               Reports{' '}
-              <Badge bg="danger" pill>
-                {sampleReports.length}
+              <Badge bg={reports.length > 0 ? 'danger' : 'secondary'} pill>
+                {reports.length}
               </Badge>
             </span>
           )}
         >
-          <Table responsive hover className="align-middle mb-2">
-            <thead>
-              <tr>
-                <th>Material</th>
-                <th>Course</th>
-                <th>Reported by</th>
-                <th>Reason</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sampleReports.map((report) => (
-                <tr key={report.id}>
-                  <td>
-                    <a
-                      href={`#report-${report.id}`}
-                      className="text-success text-decoration-underline"
-                    >
-                      {report.material}
-                    </a>
-                  </td>
-                  <td>{report.course}</td>
-                  <td>{report.reportedBy}</td>
-                  <td>{report.reason}</td>
-                  <td>
-                    <Badge bg="warning" text="dark" className="px-2 py-1">
-                      {report.status}
-                    </Badge>
-                  </td>
-                  <td>
-                    <div className="d-flex gap-2">
-                      <Button variant="outline-success" size="sm">
-                        Keep
-                      </Button>
-                      <Button variant="danger" size="sm">
-                        Remove
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          {reportFeedback && (
+            <Alert
+              variant={reportFeedback.variant}
+              dismissible
+              onClose={() => setReportFeedback(null)}
+            >
+              {reportFeedback.message}
+            </Alert>
+          )}
 
-          <p className="text-muted small mb-4">
-            Reported materials, newest first
-          </p>
+          {reports.length === 0 ? (
+            <p className="text-muted pt-3 mb-4">
+              No open reports. When someone reports a material, it shows up here.
+            </p>
+          ) : (
+            <>
+              <Table responsive hover className="align-middle mb-2">
+                <thead>
+                  <tr>
+                    <th>Material</th>
+                    <th>Course</th>
+                    <th>Reported by</th>
+                    <th>Reason</th>
+                    <th>Reported on</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reports.map((report) => (
+                    <tr key={report.id}>
+                      <td>
+                        <Link
+                          href={`/courses/${report.courseId}`}
+                          className="text-success text-decoration-underline"
+                        >
+                          {report.materialTitle}
+                        </Link>
+                      </td>
+                      <td>{report.courseCode}</td>
+                      <td>{report.reportedBy}</td>
+                      <td>{report.reason}</td>
+                      <td>{report.reportedOn}</td>
+                      <td>
+                        <div className="d-flex gap-2">
+                          <Button
+                            variant="outline-success"
+                            size="sm"
+                            disabled={reviewingReportId !== null}
+                            onClick={() => handleReviewReport(report, 'keep')}
+                          >
+                            Keep
+                          </Button>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            disabled={reviewingReportId !== null}
+                            onClick={() => handleReviewReport(report, 'remove')}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+
+              <p className="text-muted small mb-4">
+                Open reports, newest first. Keep closes the report. Remove hides the material from every page.
+              </p>
+            </>
+          )}
         </Tab>
 
         <Tab eventKey="courses" title="Courses and semesters">
@@ -411,6 +449,120 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       disabled={addingCourse}
                     >
                       {addingCourse ? 'Adding...' : 'Add course'}
+                    </Button>
+                  </Col>
+                </Row>
+              </Form>
+            </Card.Body>
+          </Card>
+
+          <Card className="mt-4 shadow-sm">
+            <Card.Header className="bg-light fw-semibold">
+              Add a semester offering
+            </Card.Header>
+
+            <Card.Body>
+              {feedback && (
+                <Alert
+                  variant={feedback.variant}
+                  dismissible
+                  onClose={() => setFeedback(null)}
+                >
+                  {feedback.message}
+                </Alert>
+              )}
+
+              <Form onSubmit={handleAddOffering}>
+                <Row className="g-3 align-items-end">
+                  <Col xs={12} md={3}>
+                    <Form.Group controlId="offeringCourse">
+                      <Form.Label>Course</Form.Label>
+
+                      <Form.Select
+                        value={courseId}
+                        onChange={(e) => setCourseId(e.target.value)}
+                      >
+                        {courseList.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.courseCode}
+                          </option>
+                        ))}
+                      </Form.Select>
+                    </Form.Group>
+                  </Col>
+
+                  <Col xs={12} md={3}>
+                    <Form.Group controlId="offeringInstructor">
+                      <Form.Label>Instructor</Form.Label>
+
+                      <Form.Select
+                        value={selectedInstructor}
+                        onChange={(e) => setSelectedInstructor(e.target.value)}
+                      >
+                        {instructors.map((inst) => (
+                          <option key={inst.id} value={inst.id}>
+                            {inst.name}
+                          </option>
+                        ))}
+
+                        <option value={NEW_INSTRUCTOR_OPTION}>
+                          + Add new instructor...
+                        </option>
+                      </Form.Select>
+                    </Form.Group>
+                  </Col>
+
+                  {isAddingNewInstructor && (
+                    <Col xs={12} md={3}>
+                      <Form.Group controlId="offeringNewInstructor">
+                        <Form.Label>New instructor name</Form.Label>
+
+                        <Form.Control
+                          type="text"
+                          placeholder="e.g. Cam Moore"
+                          value={newInstructorName}
+                          onChange={(e) => setNewInstructorName(e.target.value)}
+                          required
+                        />
+                      </Form.Group>
+                    </Col>
+                  )}
+
+                  <Col xs={12} md={2}>
+                    <Form.Group controlId="offeringSemester">
+                      <Form.Label>Semester</Form.Label>
+
+                      <Form.Select
+                        value={semester}
+                        onChange={(e) => setSemester(e.target.value)}
+                      >
+                        <option value="Spring">Spring</option>
+                        <option value="Fall">Fall</option>
+                        <option value="Summer">Summer</option>
+                      </Form.Select>
+                    </Form.Group>
+                  </Col>
+
+                  <Col xs={12} md={2}>
+                    <Form.Group controlId="offeringYear">
+                      <Form.Label>Year</Form.Label>
+
+                      <Form.Control
+                        type="text"
+                        value={year}
+                        onChange={(e) => setYear(e.target.value)}
+                      />
+                    </Form.Group>
+                  </Col>
+
+                  <Col xs={12} md={2}>
+                    <Button
+                      type="submit"
+                      variant="success"
+                      className="w-100"
+                      disabled={submitting}
+                    >
+                      {submitting ? 'Adding...' : 'Add offering'}
                     </Button>
                   </Col>
                 </Row>
@@ -569,119 +721,6 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </Tab>
       </Tabs>
 
-      <Card className="mt-4 shadow-sm">
-        <Card.Header className="bg-light fw-semibold">
-          Add a semester offering
-        </Card.Header>
-
-        <Card.Body>
-          {feedback && (
-            <Alert
-              variant={feedback.variant}
-              dismissible
-              onClose={() => setFeedback(null)}
-            >
-              {feedback.message}
-            </Alert>
-          )}
-
-          <Form onSubmit={handleAddOffering}>
-            <Row className="g-3 align-items-end">
-              <Col xs={12} md={3}>
-                <Form.Group controlId="offeringCourse">
-                  <Form.Label>Course</Form.Label>
-
-                  <Form.Select
-                    value={courseId}
-                    onChange={(e) => setCourseId(e.target.value)}
-                  >
-                    {courseList.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.courseCode}
-                      </option>
-                    ))}
-                  </Form.Select>
-                </Form.Group>
-              </Col>
-
-              <Col xs={12} md={3}>
-                <Form.Group controlId="offeringInstructor">
-                  <Form.Label>Instructor</Form.Label>
-
-                  <Form.Select
-                    value={selectedInstructor}
-                    onChange={(e) => setSelectedInstructor(e.target.value)}
-                  >
-                    {instructors.map((inst) => (
-                      <option key={inst.id} value={inst.id}>
-                        {inst.name}
-                      </option>
-                    ))}
-
-                    <option value={NEW_INSTRUCTOR_OPTION}>
-                      + Add new instructor...
-                    </option>
-                  </Form.Select>
-                </Form.Group>
-              </Col>
-
-              {isAddingNewInstructor && (
-                <Col xs={12} md={3}>
-                  <Form.Group controlId="offeringNewInstructor">
-                    <Form.Label>New instructor name</Form.Label>
-
-                    <Form.Control
-                      type="text"
-                      placeholder="e.g. Cam Moore"
-                      value={newInstructorName}
-                      onChange={(e) => setNewInstructorName(e.target.value)}
-                      required
-                    />
-                  </Form.Group>
-                </Col>
-              )}
-
-              <Col xs={12} md={2}>
-                <Form.Group controlId="offeringSemester">
-                  <Form.Label>Semester</Form.Label>
-
-                  <Form.Select
-                    value={semester}
-                    onChange={(e) => setSemester(e.target.value)}
-                  >
-                    <option value="Spring">Spring</option>
-                    <option value="Fall">Fall</option>
-                    <option value="Summer">Summer</option>
-                  </Form.Select>
-                </Form.Group>
-              </Col>
-
-              <Col xs={12} md={2}>
-                <Form.Group controlId="offeringYear">
-                  <Form.Label>Year</Form.Label>
-
-                  <Form.Control
-                    type="text"
-                    value={year}
-                    onChange={(e) => setYear(e.target.value)}
-                  />
-                </Form.Group>
-              </Col>
-
-              <Col xs={12} md={2}>
-                <Button
-                  type="submit"
-                  variant="success"
-                  className="w-100"
-                  disabled={submitting}
-                >
-                  {submitting ? 'Adding...' : 'Add offering'}
-                </Button>
-              </Col>
-            </Row>
-          </Form>
-        </Card.Body>
-      </Card>
     </Container>
   );
 };

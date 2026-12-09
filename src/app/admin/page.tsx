@@ -12,7 +12,7 @@ const AdminPage = async () => {
     } | null,
   );
 
-  const [courses, instructors, users] = await Promise.all([
+  const [courses, instructors, users, openReports] = await Promise.all([
     prisma.course.findMany({
       select: {
         id: true,
@@ -52,7 +52,38 @@ const AdminPage = async () => {
         email: 'asc',
       },
     }),
+
+    // #48: open reports, newest first, with what the Reports tab needs to show.
+    prisma.report.findMany({
+      where: { status: 'OPEN' },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        reason: true,
+        createdAt: true,
+        user: { select: { email: true } },
+        material: {
+          select: {
+            id: true,
+            title: true,
+            offering: { select: { course: { select: { id: true, courseCode: true } } } },
+          },
+        },
+      },
+    }),
   ]);
+
+  // Only plain values go to the client component (dates become text).
+  const reports = openReports.map((report) => ({
+    id: report.id,
+    reason: report.reason,
+    reportedOn: report.createdAt.toLocaleDateString('en-US', { timeZone: 'Pacific/Honolulu' }),
+    reportedBy: report.user.email,
+    materialId: report.material.id,
+    materialTitle: report.material.title,
+    courseId: report.material.offering.course.id,
+    courseCode: report.material.offering.course.courseCode,
+  }));
 
   return (
     <main>
@@ -60,6 +91,7 @@ const AdminPage = async () => {
         courses={courses}
         instructors={instructors}
         users={users}
+        reports={reports}
       />
     </main>
   );

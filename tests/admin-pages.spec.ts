@@ -1,6 +1,17 @@
 import { test, expect } from './auth-utils';
 
 test.slow();
+
+// Add offering sits on the Courses and semesters tab since #48. The tab can show
+// before its click handler works (hydration), so keep clicking until the form shows.
+const openCoursesTab = async (adminPage: import('@playwright/test').Page) => {
+  const header = adminPage.getByText('Add a semester offering');
+  await expect(async () => {
+    await adminPage.getByRole('tab', { name: 'Courses and semesters' }).click();
+    await expect(header).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15000 });
+};
+
 test('test access to admin page', async ({ getUserPage }) => {
   // Call the getUserPage fixture with admin signin info to get authenticated session for admin
   const adminPage = await getUserPage('admin@foo.com', 'changeme');
@@ -21,9 +32,7 @@ test('test access to admin page', async ({ getUserPage }) => {
   await expect(
     adminPage.getByRole('heading', { name: 'Admin', exact: true }),
   ).toBeVisible({ timeout: 5000 });
-  await expect(
-    adminPage.getByText('Add a semester offering'),
-  ).toBeVisible({ timeout: 5000 });
+  await openCoursesTab(adminPage);
 });
 
 test('admin can add a semester offering and sees duplicate warning', async ({ getUserPage }) => {
@@ -31,9 +40,7 @@ test('admin can add a semester offering and sees duplicate warning', async ({ ge
   const uniqueInstructor = `Test Instructor ${Date.now()}`;
 
   await adminPage.goto('http://localhost:3000/admin');
-  await expect(
-    adminPage.getByText('Add a semester offering'),
-  ).toBeVisible({ timeout: 10000 });
+  await openCoursesTab(adminPage);
 
   // Add a new instructor inline and create a new offering
   await adminPage.getByLabel('Instructor', { exact: true }).selectOption('__new__');
