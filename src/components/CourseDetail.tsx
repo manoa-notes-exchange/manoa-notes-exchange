@@ -1,10 +1,6 @@
 'use client';
 
-// #32: the course page's layout, kept from the M1 sample page.
-// The page (src/app/courses/[id]/page.tsx) reads the database on the server
-// and hands this component plain data, the same way Search hands data to CourseCard.
-// Ratings are real since #47 (RateControl). Filters and Report get wired up in M3 (#51, #48).
-
+import { useMemo, useState } from 'react';
 import {
   Badge,
   Breadcrumb,
@@ -15,7 +11,11 @@ import {
   Form,
   Row,
 } from 'react-bootstrap';
-import { BoxArrowUpRight, ExclamationTriangleFill, Flag } from 'react-bootstrap-icons';
+import {
+  BoxArrowUpRight,
+  ExclamationTriangleFill,
+  Flag,
+} from 'react-bootstrap-icons';
 import BookmarkButton from '@/components/BookmarkButton';
 import RatingStars from '@/components/RatingStars';
 import MarkOutdatedButton from '@/components/MarkOutdatedButton';
@@ -30,23 +30,30 @@ export type CourseDetailMaterial = {
   outdatedNote: string | null;
   semester: string;
   instructor: string;
-  linkLabel: string; // #47: e.g. "Open in Google Docs", built from the link
+  linkLabel: string;
   bookmarked: boolean;
-  canManage: boolean; // #38: this viewer may mark it outdated
-  ratingAverage: number; // #47: average stars, 0 when nobody has rated it
+  canManage: boolean;
+  ratingAverage: number;
   ratingCount: number;
-  yourRating: number | null; // #47: this viewer's stars, null if they haven't rated
+  yourRating: number | null;
 };
 
 type CourseDetailProps = {
   courseId: number;
   courseCode: string;
   courseName: string;
-  courseRating: { average: number; count: number; yours: number | null }; // #47
+  courseRating: {
+    average: number;
+    count: number;
+    yours: number | null;
+  };
   materials: CourseDetailMaterial[];
   instructors: string[];
   types: string[];
-  offeredIn: { semester: string; instructors: string[] }[];
+  offeredIn: {
+    semester: string;
+    instructors: string[];
+  }[];
 };
 
 const CourseDetail = ({
@@ -59,11 +66,69 @@ const CourseDetail = ({
   types,
   offeredIn,
 }: CourseDetailProps) => {
+  const [selectedInstructor, setSelectedInstructor] = useState('');
+  const [selectedType, setSelectedType] = useState('');
+  const [selectedSemester, setSelectedSemester] = useState('');
+  const [ratingSort, setRatingSort] = useState('');
+
+  const filteredMaterials = useMemo(() => {
+    const matchingMaterials = materials.filter((material) => (
+      (!selectedInstructor || material.instructor === selectedInstructor)
+      && (!selectedType || material.type === selectedType)
+      && (!selectedSemester || material.semester === selectedSemester)
+    ));
+
+    if (ratingSort === 'highest') {
+      return [...matchingMaterials].sort(
+        (first, second) => second.ratingAverage - first.ratingAverage,
+      );
+    }
+
+    if (ratingSort === 'lowest') {
+      return [...matchingMaterials].sort(
+        (first, second) => first.ratingAverage - second.ratingAverage,
+      );
+    }
+
+    if (ratingSort === 'most-ratings') {
+      return [...matchingMaterials].sort(
+        (first, second) => second.ratingCount - first.ratingCount,
+      );
+    }
+
+    return matchingMaterials;
+  }, [
+    materials,
+    selectedInstructor,
+    selectedType,
+    selectedSemester,
+    ratingSort,
+  ]);
+
+  const filtersAreActive = Boolean(
+    selectedInstructor
+    || selectedType
+    || selectedSemester
+    || ratingSort,
+  );
+
+  const clearFilters = () => {
+    setSelectedInstructor('');
+    setSelectedType('');
+    setSelectedSemester('');
+    setRatingSort('');
+  };
+
   return (
     <Container className="course-page py-4">
       <Breadcrumb>
-        <Breadcrumb.Item href="/search">Search Courses</Breadcrumb.Item>
-        <Breadcrumb.Item active>{courseCode}</Breadcrumb.Item>
+        <Breadcrumb.Item href="/search">
+          Search Courses
+        </Breadcrumb.Item>
+
+        <Breadcrumb.Item active>
+          {courseCode}
+        </Breadcrumb.Item>
       </Breadcrumb>
 
       <Row className="g-4">
@@ -74,53 +139,156 @@ const CourseDetail = ({
             {courseName}
           </h1>
 
-          {/* #47: the real course average from students' ratings (rated in the sidebar). */}
           <div className="mb-4 d-flex align-items-center gap-2">
             {courseRating.count > 0 ? (
               <>
                 <RatingStars rating={courseRating.average} />
+
                 <span className="text-secondary">
                   {courseRating.average.toFixed(1)}
                   {' course rating · '}
                   {courseRating.count}
-                  {courseRating.count === 1 ? ' rating' : ' ratings'}
+                  {courseRating.count === 1
+                    ? ' rating'
+                    : ' ratings'}
                 </span>
               </>
             ) : (
-              <span className="text-secondary">No course ratings yet</span>
+              <span className="text-secondary">
+                No course ratings yet
+              </span>
             )}
           </div>
 
-          {/* Filters show real choices; making them filter comes in M3 (#33). */}
-          <Row className="g-2 mb-3">
-            <Col md={4}>
-              <Form.Group>
-                <Form.Label>Instructor</Form.Label>
-                <Form.Select>
-                  <option>All instructors</option>
-                  {instructors.map((name) => <option key={name}>{name}</option>)}
+          <Row className="g-2 mb-2">
+            <Col sm={6} lg={3}>
+              <Form.Group controlId="material-instructor-filter">
+                <Form.Label>
+                  Instructor
+                </Form.Label>
+
+                <Form.Select
+                  value={selectedInstructor}
+                  onChange={(event) => {
+                    setSelectedInstructor(event.target.value);
+                  }}
+                >
+                  <option value="">
+                    All instructors
+                  </option>
+
+                  {instructors.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
                 </Form.Select>
               </Form.Group>
             </Col>
-            <Col md={4}>
-              <Form.Group>
-                <Form.Label>Type</Form.Label>
-                <Form.Select>
-                  <option>All types</option>
-                  {types.map((type) => <option key={type}>{type}</option>)}
+
+            <Col sm={6} lg={3}>
+              <Form.Group controlId="material-type-filter">
+                <Form.Label>
+                  Type
+                </Form.Label>
+
+                <Form.Select
+                  value={selectedType}
+                  onChange={(event) => {
+                    setSelectedType(event.target.value);
+                  }}
+                >
+                  <option value="">
+                    All types
+                  </option>
+
+                  {types.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
                 </Form.Select>
               </Form.Group>
             </Col>
-            <Col md={4}>
-              <Form.Group>
-                <Form.Label>Semester</Form.Label>
-                <Form.Select>
-                  <option>All semesters</option>
-                  {offeredIn.map((row) => <option key={row.semester}>{row.semester}</option>)}
+
+            <Col sm={6} lg={3}>
+              <Form.Group controlId="material-semester-filter">
+                <Form.Label>
+                  Semester
+                </Form.Label>
+
+                <Form.Select
+                  value={selectedSemester}
+                  onChange={(event) => {
+                    setSelectedSemester(event.target.value);
+                  }}
+                >
+                  <option value="">
+                    All semesters
+                  </option>
+
+                  {offeredIn.map((row) => (
+                    <option
+                      key={row.semester}
+                      value={row.semester}
+                    >
+                      {row.semester}
+                    </option>
+                  ))}
+                </Form.Select>
+              </Form.Group>
+            </Col>
+
+            <Col sm={6} lg={3}>
+              <Form.Group controlId="material-rating-sort">
+                <Form.Label>
+                  Sort by rating
+                </Form.Label>
+
+                <Form.Select
+                  value={ratingSort}
+                  onChange={(event) => {
+                    setRatingSort(event.target.value);
+                  }}
+                >
+                  <option value="">
+                    Default order
+                  </option>
+
+                  <option value="highest">
+                    Highest rated
+                  </option>
+
+                  <option value="lowest">
+                    Lowest rated
+                  </option>
+
+                  <option value="most-ratings">
+                    Most ratings
+                  </option>
                 </Form.Select>
               </Form.Group>
             </Col>
           </Row>
+
+          <div className="d-flex justify-content-between align-items-center mb-3">
+            <span className="text-secondary small">
+              Showing {filteredMaterials.length} of {materials.length}
+              {' '}
+              {materials.length === 1 ? 'material' : 'materials'}
+            </span>
+
+            {filtersAreActive && (
+              <Button
+                type="button"
+                variant="outline-secondary"
+                size="sm"
+                onClick={clearFilters}
+              >
+                Clear filters
+              </Button>
+            )}
+          </div>
 
           {materials.length === 0 ? (
             <Card className="resource-card mb-3">
@@ -131,80 +299,131 @@ const CourseDetail = ({
                   {courseCode}
                   . Be the first to share one.
                 </Card.Text>
-                <Button className="manoa-button" href="/upload">Upload a material</Button>
+
+                <Button
+                  className="manoa-button"
+                  href="/upload"
+                >
+                  Upload a material
+                </Button>
               </Card.Body>
             </Card>
-          ) : materials.map((material) => (
-            <Card className="resource-card mb-3" data-testid="material-card" key={material.id}>
+          ) : filteredMaterials.length === 0 ? (
+            <Card className="resource-card mb-3">
               <Card.Body>
-                <div className="d-flex justify-content-between align-items-start">
-                  <div>
-                    {/* #47: the title on its own line, with the link under it. */}
-                    <Card.Title className="resource-title fw-bold">{material.title}</Card.Title>
-                    <Card.Text className="text-secondary mb-1">
-                      {material.semester}
-                      {' · '}
-                      {material.instructor}
-                    </Card.Text>
-                    <Card.Text className="mb-1">
-                      {/* Opens in a new tab and passes nothing back to our page (#26 safety). */}
-                      <a
-                        className="resource-link"
-                        href={material.link}
-                        target="_blank"
-                        rel="noopener noreferrer nofollow"
-                        aria-label={`${material.linkLabel}: ${material.title} (opens in a new tab)`}
-                      >
-                        {material.linkLabel}
-                        <BoxArrowUpRight className="ms-1" aria-hidden="true" />
-                      </a>
-                    </Card.Text>
-                    {material.description && (
-                      <Card.Text className="mb-1">{material.description}</Card.Text>
-                    )}
-                    {/* Set by an instructor or admin (#35). */}
-                    {material.outdatedNote && (
-                      <div className="alert alert-warning small py-1 px-2 mt-2 mb-0" role="note">
-                        <ExclamationTriangleFill className="me-1" aria-hidden="true" />
-                        <strong>Outdated:</strong>
-                        {' '}
-                        {material.outdatedNote}
-                      </div>
-                    )}
-                  </div>
-                  <Badge className="resource-badge">{material.type}</Badge>
-                </div>
+                <Card.Text>
+                  No materials match the selected filters.
+                </Card.Text>
 
-                {/* #47: rate this material 1 to 5; the average updates right away. */}
-                <div className="mt-3">
-                  <RateControl
-                    kind="material"
-                    id={material.id}
-                    average={material.ratingAverage}
-                    count={material.ratingCount}
-                    yourStars={material.yourRating}
-                  />
-                </div>
-
-                <div className="d-flex align-items-center flex-wrap gap-2 mt-3">
-                  {/* Real material id, so bookmarks land on My Home (#36). */}
-                  <BookmarkButton
-                    materialId={material.id}
-                    initialBookmarked={material.bookmarked}
-                  />
-                  <Button className="report-button ms-auto" variant="link">
-                    <Flag className="me-1" />
-                    Report
-                  </Button>
-                </div>
-
-                {/* #38: only the offering's instructor and admins see this. */}
-                {material.canManage && (
-                  <MarkOutdatedButton materialId={material.id} outdatedNote={material.outdatedNote} />
-                )}
+                <Button
+                  type="button"
+                  variant="outline-success"
+                  onClick={clearFilters}
+                >
+                  Clear filters
+                </Button>
               </Card.Body>
             </Card>
-          ))}
+          ) : (
+            filteredMaterials.map((material) => (
+              <Card
+                className="resource-card mb-3"
+                data-testid="material-card"
+                key={material.id}
+              >
+                <Card.Body>
+                  <div className="d-flex justify-content-between align-items-start">
+                    <div>
+                      <Card.Title className="resource-title fw-bold">
+                        {material.title}
+                      </Card.Title>
+
+                      <Card.Text className="text-secondary mb-1">
+                        {material.semester}
+                        {' · '}
+                        {material.instructor}
+                      </Card.Text>
+
+                      <Card.Text className="mb-1">
+                        <a
+                          className="resource-link"
+                          href={material.link}
+                          target="_blank"
+                          rel="noopener noreferrer nofollow"
+                          aria-label={`${material.linkLabel}: ${material.title} (opens in a new tab)`}
+                        >
+                          {material.linkLabel}
+
+                          <BoxArrowUpRight
+                            className="ms-1"
+                            aria-hidden="true"
+                          />
+                        </a>
+                      </Card.Text>
+
+                      {material.description && (
+                        <Card.Text className="mb-1">
+                          {material.description}
+                        </Card.Text>
+                      )}
+
+                      {material.outdatedNote && (
+                        <div
+                          className="alert alert-warning small py-1 px-2 mt-2 mb-0"
+                          role="note"
+                        >
+                          <ExclamationTriangleFill
+                            className="me-1"
+                            aria-hidden="true"
+                          />
+
+                          <strong>Outdated:</strong>
+                          {' '}
+                          {material.outdatedNote}
+                        </div>
+                      )}
+                    </div>
+
+                    <Badge className="resource-badge">
+                      {material.type}
+                    </Badge>
+                  </div>
+
+                  <div className="mt-3">
+                    <RateControl
+                      kind="material"
+                      id={material.id}
+                      average={material.ratingAverage}
+                      count={material.ratingCount}
+                      yourStars={material.yourRating}
+                    />
+                  </div>
+
+                  <div className="d-flex align-items-center flex-wrap gap-2 mt-3">
+                    <BookmarkButton
+                      materialId={material.id}
+                      initialBookmarked={material.bookmarked}
+                    />
+
+                    <Button
+                      className="report-button ms-auto"
+                      variant="link"
+                    >
+                      <Flag className="me-1" />
+                      Report
+                    </Button>
+                  </div>
+
+                  {material.canManage && (
+                    <MarkOutdatedButton
+                      materialId={material.id}
+                      outdatedNote={material.outdatedNote}
+                    />
+                  )}
+                </Card.Body>
+              </Card>
+            ))
+          )}
         </Col>
 
         <Col lg={4}>
@@ -212,14 +431,19 @@ const CourseDetail = ({
             <Card.Header>
               <strong>Instructors</strong>
             </Card.Header>
+
             <Card.Body className="p-0">
               {instructors.length === 0 ? (
-                <div className="sidebar-row text-secondary">No instructors listed yet</div>
-              ) : instructors.map((name) => (
-                <div className="sidebar-row" key={name}>
-                  <span>{name}</span>
+                <div className="sidebar-row text-secondary">
+                  No instructors listed yet
                 </div>
-              ))}
+              ) : (
+                instructors.map((name) => (
+                  <div className="sidebar-row" key={name}>
+                    <span>{name}</span>
+                  </div>
+                ))
+              )}
             </Card.Body>
           </Card>
 
@@ -227,10 +451,15 @@ const CourseDetail = ({
             <Card.Header>
               <strong>Offered in</strong>
             </Card.Header>
+
             <Card.Body className="p-0">
               {offeredIn.map((row) => (
-                <div className="sidebar-row justify-content-start" key={row.semester}>
+                <div
+                  className="sidebar-row justify-content-start"
+                  key={row.semester}
+                >
                   {row.semester}
+
                   <span className="text-secondary ms-1">
                     (
                     {row.instructors.join(', ')}
@@ -241,12 +470,11 @@ const CourseDetail = ({
             </Card.Body>
           </Card>
 
-          {/* #47: students rate the course itself. No instructor ratings,
-              per the professor's M2 feedback (they end up all 1s and 5s). */}
           <Card className="sidebar-card">
             <Card.Header>
               <strong>Rate this course</strong>
             </Card.Header>
+
             <Card.Body>
               <RateControl
                 kind="course"
