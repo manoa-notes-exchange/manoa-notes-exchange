@@ -19,22 +19,23 @@ enum Role {
 }
 
 model User {
-  id                Int              @id @default(autoincrement())
-  email             String           @unique
-  password          String
-  role              Role             @default(USER)
+  id                  Int              @id @default(autoincrement())
+  email               String           @unique
+  password            String
+  role                Role             @default(USER)
+  instructorRequested Boolean          @default(false)
   // Set when this account belongs to an instructor (used by #35).
-  instructor        Instructor?
+  instructor          Instructor?
   // Materials this account shared (#26).
-  materials         Material[]       @relation("UploadedMaterials")
+  materials           Material[]       @relation("UploadedMaterials")
   // Materials this account marked as outdated.
-  outdatedMaterials Material[]       @relation("OutdatedMaterials")
+  outdatedMaterials   Material[]       @relation("OutdatedMaterials")
   // Courses this account saved
-  saved             Course[]
-  bookmarks         Bookmark[]
+  saved               Course[]
+  bookmarks           Bookmark[]
   // Ratings this account gave (#47).
-  materialRatings   MaterialRating[]
-  courseRatings     CourseRating[]
+  materialRatings     MaterialRating[]
+  courseRatings       CourseRating[]
 }
 
 model Course {

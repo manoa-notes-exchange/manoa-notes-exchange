@@ -12,6 +12,7 @@ type SignUpForm = {
   email: string;
   password: string;
   confirmPassword: string;
+  instructorRequested: boolean;
 };
 
 const validationSchema = Yup.object().shape({
@@ -28,6 +29,8 @@ const validationSchema = Yup.object().shape({
       [Yup.ref('password'), ''],
       'The passwords do not match',
     ),
+  instructorRequested: Yup.boolean()
+    .default(false),
 });
 
 /** Displays the form for creating a new user account. */
@@ -39,6 +42,9 @@ const SignUp = () => {
     formState: { errors },
   } = useForm<SignUpForm>({
     resolver: yupResolver(validationSchema),
+    defaultValues: {
+      instructorRequested: false,
+    },
   });
 
   const onSubmit = async (data: SignUpForm) => {
@@ -120,6 +126,22 @@ const SignUp = () => {
                   <Form.Control.Feedback type="invalid">
                     {errors.confirmPassword?.message}
                   </Form.Control.Feedback>
+                </Form.Group>
+
+                <Form.Group
+                  className="mb-3"
+                  controlId="instructorRequested"
+                >
+                  <Form.Check
+                    type="checkbox"
+                    label="I teach at UH"
+                    {...register('instructorRequested')}
+                  />
+
+                  <Form.Text className="text-muted">
+                    This sends a request to an administrator.
+                    It does not give you instructor access automatically.
+                  </Form.Text>
                 </Form.Group>
 
                 <div className="clearfix pt-2">

@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 
 const AdminPage = async () => {
   const session = await auth();
+
   adminProtectedPage(
     session as {
       user: { email: string; id: string; name: string };
@@ -39,6 +40,7 @@ const AdminPage = async () => {
         id: true,
         email: true,
         role: true,
+        instructorRequested: true,
         instructor: {
           select: {
             id: true,

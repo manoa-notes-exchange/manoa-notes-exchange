@@ -10,16 +10,23 @@ import { UploadMaterialSchema } from './validationSchemas';
 
 /**
  * Creates a new user in the database.
- * @param credentials, an object with the following properties: email, password.
+ * Checking "I teach at UH" only creates a pending request.
+ * Every new account still receives the USER role.
  */
-export async function createUser(credentials: { email: string; password: string }) {
+export async function createUser(credentials: {
+  email: string;
+  password: string;
+  instructorRequested?: boolean;
+}) {
   // console.log(`createUser data: ${JSON.stringify(credentials, null, 2)}`);
   const password = await hash(credentials.password, 10);
+
   await prisma.user.create({
     data: {
       email: credentials.email,
       password,
       role: Role.USER,
+      instructorRequested: credentials.instructorRequested === true,
     },
   });
 }
@@ -257,6 +264,7 @@ export async function makeInstructor(
       where: { id: user.id },
       data: {
         role: Role.INSTRUCTOR,
+        instructorRequested: false,
       },
     }),
 
@@ -267,6 +275,62 @@ export async function makeInstructor(
       },
     }),
   ]);
+
+  return { ok: true };
+}
+
+/** Result returned when an instructor request is dismissed. */
+export type DismissInstructorRequestResult =
+  | { ok: true }
+  | { ok: false; message: string };
+
+/**
+ * Dismisses a pending instructor request.
+ * Checks the ADMIN role on the server so non-admins cannot bypass the page.
+ */
+export async function dismissInstructorRequest(
+  userId: number,
+): Promise<DismissInstructorRequestResult> {
+  const session = await auth();
+  const email = session?.user?.email;
+
+  if (!email) {
+    return {
+      ok: false,
+      message: 'Please sign in as an admin.',
+    };
+  }
+
+  const admin = await prisma.user.findUnique({
+    where: { email },
+  });
+
+  if (!admin || admin.role !== Role.ADMIN) {
+    return {
+      ok: false,
+      message: 'Only admins can dismiss instructor requests.',
+    };
+  }
+
+  const requestedUser = await prisma.user.findUnique({
+    where: { id: userId },
+  });
+
+  if (!requestedUser) {
+    return {
+      ok: false,
+      message: 'The requested user was not found.',
+    };
+  }
+
+  await prisma.user.update({
+    where: { id: requestedUser.id },
+    data: {
+      instructorRequested: false,
+    },
+  });
+
+  revalidatePath('/admin');
 
   return { ok: true };
 }
