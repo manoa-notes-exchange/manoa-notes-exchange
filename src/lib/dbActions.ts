@@ -6,7 +6,7 @@ import { Role } from '@prisma/client';
 import { ValidationError } from 'yup';
 import { prisma } from './prisma';
 import { auth } from './auth';
-import { UploadMaterialSchema } from './validationSchemas';
+import { AddCourseSchema, UploadMaterialSchema } from './validationSchemas';
 
 /**
  * Creates a new user in the database.

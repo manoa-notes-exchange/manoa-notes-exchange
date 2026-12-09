@@ -30,3 +30,22 @@ export const UploadMaterialSchema = Yup.object({
     .oneOf([true], 'Please confirm this is your own work and not copied exam or textbook content')
     .required(),
 });
+
+/**
+ * Rules for the Admin Add Course form (#34). Checked in AdminDashboard and again
+ * on the server in addCourse.
+ */
+export const AddCourseSchema = Yup.object({
+  code: Yup.string()
+    .trim()
+    .transform((value) => (typeof value === 'string' ? value.toUpperCase().replace(/\s+/g, ' ') : value))
+    .max(20, 'Course code must be 20 characters or less')
+    .matches(/^[A-Z]{2,6}\s?\d{2,4}[A-Z]?$/, 'Enter a course code like ICS 314 or ENG 100')
+    .required('Course code is required'),
+  name: Yup.string()
+    .trim()
+    .max(120, 'Course name must be 120 characters or less')
+    .required('Course name is required'),
+});
+
+export type AddCourseInput = Yup.InferType<typeof AddCourseSchema>;
