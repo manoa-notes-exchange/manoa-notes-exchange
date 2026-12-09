@@ -22,11 +22,13 @@ import {
   addOffering,
   deleteCourse,
   dismissInstructorRequest,
+  renameCourse,
   keepReportedMaterial,
   makeInstructor,
   removeMaterial,
 } from '@/lib/dbActions';
 import { AddCourseSchema } from '@/lib/validationSchemas';
+import InstructorListEditor from '@/components/InstructorListEditor';
 
 // #48: one open report, as loaded by src/app/admin/page.tsx.
 interface ReportItem {
@@ -52,6 +54,8 @@ interface InstructorOption {
   id: number;
   name: string;
   userId: number | null;
+  // #56: semesters this instructor teaches. Only unused names can be deleted.
+  offeringCount: number;
 }
 
 interface UserOption {
@@ -81,6 +85,11 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   reports,
 }) => {
   const router = useRouter();
+  // #56: the course being renamed, and the code and name typed so far.
+  const [renamingCourseId, setRenamingCourseId] = useState<number | null>(null);
+  const [renameCode, setRenameCode] = useState('');
+  const [renameName, setRenameName] = useState('');
+  const [savingRename, setSavingRename] = useState(false);
   // #56: which course is waiting for delete confirmation, or being deleted.
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [deletingCourseId, setDeletingCourseId] = useState<number | null>(null);
@@ -302,6 +311,32 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     } finally {
       setDeletingCourseId(null);
       setConfirmDeleteId(null);
+    }
+  };
+
+  // #56: saves a course's new code and name. Same rules as Add course; the server checks again.
+  const handleRenameCourse = async (course: CourseOption) => {
+    setCourseFeedback(null);
+    setSavingRename(true);
+    try {
+      const result = await renameCourse(course.id, { code: renameCode, name: renameName });
+      if (!result.ok) {
+        setCourseFeedback({ variant: 'danger', message: result.message });
+      } else {
+        setCourseList((prev) => prev
+          .map((c) => (c.id === course.id ? { ...c, ...result.course } : c))
+          .sort((a, b) => a.courseCode.localeCompare(b.courseCode)));
+        setCourseFeedback({
+          variant: 'success',
+          message: `Saved ${result.course.courseCode} (${result.course.courseName}).`,
+        });
+        setRenamingCourseId(null);
+        router.refresh();
+      }
+    } catch {
+      setCourseFeedback({ variant: 'danger', message: 'Something went wrong while renaming the course.' });
+    } finally {
+      setSavingRename(false);
     }
   };
 
@@ -613,11 +648,65 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <tbody>
               {courseList.map((course) => (
                 <tr key={course.id}>
-                  <td className="fw-semibold">{course.courseCode}</td>
-                  <td>{course.courseName}</td>
+                  <td className="fw-semibold">
+                    {renamingCourseId === course.id ? (
+                      <Form.Control
+                        size="sm"
+                        value={renameCode}
+                        onChange={(e) => setRenameCode(e.target.value)}
+                        aria-label={`New code for ${course.courseCode}`}
+                      />
+                    ) : course.courseCode}
+                  </td>
+                  <td>
+                    {renamingCourseId === course.id ? (
+                      <Form.Control
+                        size="sm"
+                        value={renameName}
+                        onChange={(e) => setRenameName(e.target.value)}
+                        aria-label={`New name for ${course.courseCode}`}
+                      />
+                    ) : course.courseName}
+                  </td>
                   <td>{course.materialCount}</td>
                   <td className="text-end">
-                    {course.materialCount === 0 && (
+                    {renamingCourseId === course.id && (
+                      <span className="d-inline-flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="success"
+                          disabled={savingRename}
+                          onClick={() => handleRenameCourse(course)}
+                        >
+                          {savingRename ? 'Saving...' : 'Save'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline-secondary"
+                          disabled={savingRename}
+                          onClick={() => setRenamingCourseId(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </span>
+                    )}
+                    {renamingCourseId !== course.id && confirmDeleteId !== course.id && (
+                      <Button
+                        size="sm"
+                        variant="outline-secondary"
+                        className="me-2"
+                        aria-label={`Rename ${course.courseCode}`}
+                        onClick={() => {
+                          setRenamingCourseId(course.id);
+                          setRenameCode(course.courseCode);
+                          setRenameName(course.courseName);
+                          setConfirmDeleteId(null);
+                        }}
+                      >
+                        Rename
+                      </Button>
+                    )}
+                    {renamingCourseId !== course.id && course.materialCount === 0 && (
                       confirmDeleteId === course.id ? (
                         <span className="d-inline-flex align-items-center gap-2">
                           <span className="small">Delete {course.courseCode} and its semesters?</span>
@@ -654,6 +743,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
               ))}
             </tbody>
           </Table>
+
+          <InstructorListEditor instructors={instructors} />
         </Tab>
 
         <Tab eventKey="users" title="Users">

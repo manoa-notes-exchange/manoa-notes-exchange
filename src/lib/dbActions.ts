@@ -899,3 +899,128 @@ export async function deleteCourse(courseId: number): Promise<AdminActionResult>
   revalidatePath('/home');
   return { ok: true };
 }
+
+/** What the admin rename forms get back: saved with the new values, or a message to show. */
+export type RenameCourseResult =
+  | { ok: true; course: { id: number; courseCode: string; courseName: string } }
+  | { ok: false; message: string };
+
+/**
+ * #56: admin only. Changes a course's code and name, for fixing typos.
+ * Uses the same rules as Add course (#34) and refuses a code another course already has.
+ */
+export async function renameCourse(courseId: number, form: unknown): Promise<RenameCourseResult> {
+  const admin = await signedInAdmin();
+  if (!admin) {
+    return { ok: false, message: 'Only admins can rename courses.' };
+  }
+  if (!Number.isInteger(courseId)) {
+    return { ok: false, message: 'That course could not be found.' };
+  }
+
+  let parsed;
+  try {
+    parsed = await AddCourseSchema.validate(form, { stripUnknown: true });
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return { ok: false, message: error.message };
+    }
+    throw error;
+  }
+
+  const course = await prisma.course.findUnique({ where: { id: courseId }, select: { id: true } });
+  if (!course) {
+    return { ok: false, message: 'That course could not be found.' };
+  }
+  const sameCode = await prisma.course.findUnique({ where: { courseCode: parsed.code }, select: { id: true } });
+  if (sameCode && sameCode.id !== courseId) {
+    return { ok: false, message: `${parsed.code} already exists.` };
+  }
+
+  const updated = await prisma.course.update({
+    where: { id: courseId },
+    data: { courseCode: parsed.code, courseName: parsed.name },
+    select: { id: true, courseCode: true, courseName: true },
+  });
+
+  revalidatePath('/admin');
+  revalidatePath('/search');
+  revalidatePath('/upload');
+  revalidatePath(`/courses/${courseId}`);
+  return { ok: true, course: updated };
+}
+
+const MAX_INSTRUCTOR_NAME = 80;
+
+/**
+ * #56: admin only. Renames an instructor, for fixing typos. The new name shows
+ * everywhere that instructor appears. Refuses a name another instructor already
+ * has, ignoring capital letters, so "cam moore" can't sit next to "Cam Moore".
+ */
+export async function renameInstructor(instructorId: number, name: string): Promise<AdminActionResult> {
+  const admin = await signedInAdmin();
+  if (!admin) {
+    return { ok: false, message: 'Only admins can rename instructors.' };
+  }
+  const trimmed = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : '';
+  if (!trimmed) {
+    return { ok: false, message: 'Please enter a name.' };
+  }
+  if (trimmed.length > MAX_INSTRUCTOR_NAME) {
+    return { ok: false, message: `Names can be up to ${MAX_INSTRUCTOR_NAME} characters.` };
+  }
+  if (!Number.isInteger(instructorId)) {
+    return { ok: false, message: 'That instructor could not be found.' };
+  }
+
+  const instructor = await prisma.instructor.findUnique({ where: { id: instructorId }, select: { id: true } });
+  if (!instructor) {
+    return { ok: false, message: 'That instructor could not be found.' };
+  }
+  const sameName = await prisma.instructor.findFirst({
+    where: { name: { equals: trimmed, mode: 'insensitive' }, NOT: { id: instructorId } },
+    select: { name: true },
+  });
+  if (sameName) {
+    return { ok: false, message: `${sameName.name} already exists.` };
+  }
+
+  await prisma.instructor.update({ where: { id: instructorId }, data: { name: trimmed } });
+
+  revalidatePath('/admin');
+  revalidatePath('/search');
+  revalidatePath('/upload');
+  return { ok: true };
+}
+
+/**
+ * #56: admin only. Deletes an instructor who teaches no semesters and isn't
+ * connected to an account, such as a name left behind after its course was deleted.
+ */
+export async function deleteInstructor(instructorId: number): Promise<AdminActionResult> {
+  const admin = await signedInAdmin();
+  if (!admin) {
+    return { ok: false, message: 'Only admins can delete instructors.' };
+  }
+  if (!Number.isInteger(instructorId)) {
+    return { ok: false, message: 'That instructor could not be found.' };
+  }
+
+  const instructor = await prisma.instructor.findUnique({
+    where: { id: instructorId },
+    select: { name: true, userId: true, _count: { select: { offerings: true } } },
+  });
+  if (!instructor) {
+    return { ok: false, message: 'That instructor could not be found.' };
+  }
+  if (instructor._count.offerings > 0) {
+    return { ok: false, message: `${instructor.name} still teaches a semester, so they can't be deleted.` };
+  }
+  if (instructor.userId !== null) {
+    return { ok: false, message: `${instructor.name} is connected to an account, so they can't be deleted.` };
+  }
+
+  await prisma.instructor.delete({ where: { id: instructorId } });
+  revalidatePath('/admin');
+  return { ok: true };
+}

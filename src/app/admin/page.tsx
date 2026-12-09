@@ -31,6 +31,8 @@ const AdminPage = async () => {
         id: true,
         name: true,
         userId: true,
+        // #56: how many semesters each instructor teaches, so Delete only shows for unused names.
+        _count: { select: { offerings: true } },
       },
       orderBy: {
         name: 'asc',
@@ -94,7 +96,10 @@ const AdminPage = async () => {
           ...course,
           materialCount: offerings.reduce((sum, offering) => sum + offering._count.materials, 0),
         }))}
-        instructors={instructors}
+        instructors={instructors.map(({ _count, ...instructor }) => ({
+          ...instructor,
+          offeringCount: _count.offerings,
+        }))}
         users={users}
         reports={reports}
       />

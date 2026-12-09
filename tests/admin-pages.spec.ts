@@ -109,3 +109,54 @@ test('admin can delete an empty course (#56)', async ({ getUserPage }) => {
   await expect(adminPage.locator('tr', { hasText: courseCode })).toHaveCount(0);
 });
 
+
+test('admin can rename a course and an instructor, then clean both up (#56)', async ({ getUserPage }) => {
+  const adminPage = await getUserPage('admin@foo.com', 'changeme');
+  const stamp = String(Date.now()).slice(-6);
+  const num = String(Math.floor(100 + Math.random() * 899));
+  const code = `REN ${num}`;
+  const instructorName = `Typo Instructr ${stamp}`;
+  const fixedName = `Fixed Instructor ${stamp}`;
+
+  await adminPage.goto('http://localhost:3000/admin');
+  await openCoursesTab(adminPage);
+
+  // A course with a typo in its name, and a semester taught by a misspelled instructor.
+  await adminPage.getByLabel('Course code').fill(code);
+  await adminPage.getByLabel('Course name').fill('Rename Tset');
+  await adminPage.getByRole('button', { name: 'Add course' }).click();
+  await expect(adminPage.getByText(`Added ${code} (Rename Tset).`)).toBeVisible({ timeout: 10000 });
+  await adminPage.locator('#offeringCourse').selectOption({ label: code });
+  await adminPage.getByLabel('Instructor', { exact: true }).selectOption('__new__');
+  await adminPage.getByLabel('New instructor name').fill(instructorName);
+  await adminPage.getByRole('button', { name: 'Add offering' }).click();
+  await expect(adminPage.getByText(/Added offering for/)).toBeVisible({ timeout: 10000 });
+
+  // Rename the course.
+  const courseRow = adminPage.locator('tr', { hasText: code });
+  await courseRow.getByRole('button', { name: `Rename ${code}` }).click();
+  // While editing, the row shows text boxes instead of text, so find it by its box.
+  const courseNameBox = adminPage.getByLabel(`New name for ${code}`);
+  await courseNameBox.fill('Rename Test');
+  await adminPage.locator('tr', { has: courseNameBox }).getByRole('button', { name: 'Save' }).click();
+  await expect(adminPage.getByText(`Saved ${code} (Rename Test).`)).toBeVisible({ timeout: 10000 });
+
+  // Rename the instructor.
+  const instructorRow = adminPage.locator('tr', { hasText: instructorName });
+  await instructorRow.getByRole('button', { name: `Rename ${instructorName}` }).click();
+  const instructorNameBox = adminPage.getByLabel(`New name for ${instructorName}`);
+  await instructorNameBox.fill(fixedName);
+  await adminPage.locator('tr', { has: instructorNameBox }).getByRole('button', { name: 'Save' }).click();
+  await expect(adminPage.getByText(`Renamed ${instructorName} to ${fixedName}.`)).toBeVisible({ timeout: 10000 });
+
+  // Clean up: deleting the course frees the instructor, who can then be deleted too.
+  const renamedRow = adminPage.locator('tr', { hasText: code });
+  await renamedRow.getByRole('button', { name: `Delete ${code}` }).click();
+  await renamedRow.getByRole('button', { name: 'Yes, delete' }).click();
+  await expect(adminPage.getByText(`Deleted ${code}.`)).toBeVisible({ timeout: 10000 });
+  const freedRow = adminPage.locator('tr', { hasText: fixedName });
+  await freedRow.getByRole('button', { name: `Delete ${fixedName}` }).click();
+  await freedRow.getByRole('button', { name: 'Yes, delete' }).click();
+  await expect(adminPage.getByText(`Deleted ${fixedName}.`)).toBeVisible({ timeout: 10000 });
+  await expect(adminPage.locator('tr', { hasText: fixedName })).toHaveCount(0);
+});
