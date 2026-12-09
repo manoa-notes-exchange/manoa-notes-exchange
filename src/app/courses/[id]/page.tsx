@@ -7,18 +7,10 @@ import { notFound } from 'next/navigation';
 import CourseDetail from '@/components/CourseDetail';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { linkLabel } from '@/lib/linkLabel';
 
 type CoursePageProps = {
   params: Promise<{ id: string }>;
-};
-
-/** The site part of a link, for example drive.google.com, shown next to each material. */
-const linkHost = (link: string) => {
-  try {
-    return new URL(link).hostname;
-  } catch {
-    return '';
-  }
 };
 
 const CoursePage = async ({ params }: CoursePageProps) => {
@@ -35,7 +27,6 @@ const CoursePage = async ({ params }: CoursePageProps) => {
     select: {
       courseCode: true,
       courseName: true,
-      rating: true,
       offerings: {
         select: {
           semester: true,
@@ -75,6 +66,34 @@ const CoursePage = async ({ params }: CoursePageProps) => {
     : [];
   const bookmarkedIds = new Set(bookmarks.map((bookmark) => bookmark.materialId));
 
+  // #47: real ratings. Averages and counts for the course and each material,
+  // plus the signed-in student's own ratings so the stars show what they picked.
+  const [courseTotals, materialTotals, myCourseRating, myMaterialRatings] = await Promise.all([
+    prisma.courseRating.aggregate({ where: { courseId }, _avg: { stars: true }, _count: { _all: true } }),
+    materialIds.length > 0
+      ? prisma.materialRating.groupBy({
+        by: ['materialId'],
+        where: { materialId: { in: materialIds } },
+        _avg: { stars: true },
+        _count: { _all: true },
+      })
+      : Promise.resolve([]),
+    email
+      ? prisma.courseRating.findFirst({ where: { courseId, user: { email } }, select: { stars: true } })
+      : Promise.resolve(null),
+    email && materialIds.length > 0
+      ? prisma.materialRating.findMany({
+        where: { materialId: { in: materialIds }, user: { email } },
+        select: { materialId: true, stars: true },
+      })
+      : Promise.resolve([]),
+  ]);
+  const materialRatingOf = new Map<number, { average: number; count: number }>(materialTotals.map((row) => [
+    row.materialId,
+    { average: row._avg.stars ?? 0, count: row._count._all },
+  ]));
+  const myStarsOf = new Map<number, number>(myMaterialRatings.map((row) => [row.materialId, row.stars]));
+
   // #38: who may mark materials outdated here. Admins may manage every material;
   // an instructor only the materials in offerings they teach (same rule as #35's
   // getMaterialManager, which checks again on the server when they click).
@@ -104,9 +123,12 @@ const CoursePage = async ({ params }: CoursePageProps) => {
       outdatedNote: material.outdatedNote,
       semester,
       instructor,
-      host: linkHost(material.link),
+      linkLabel: linkLabel(material.link),
       bookmarked: bookmarkedIds.has(material.id),
       canManage: canManage(instructorUserId),
+      ratingAverage: materialRatingOf.get(material.id)?.average ?? 0,
+      ratingCount: materialRatingOf.get(material.id)?.count ?? 0,
+      yourRating: myStarsOf.get(material.id) ?? null,
     }));
 
   // Semester -> instructors, for the "Offered in" sidebar.
@@ -118,9 +140,14 @@ const CoursePage = async ({ params }: CoursePageProps) => {
 
   return (
     <CourseDetail
+      courseId={courseId}
       courseCode={course.courseCode}
       courseName={course.courseName}
-      rating={Number(course.rating)}
+      courseRating={{
+        average: courseTotals._avg.stars ?? 0,
+        count: courseTotals._count._all,
+        yours: myCourseRating?.stars ?? null,
+      }}
       materials={materials}
       instructors={[...new Set(course.offerings.map((offering) => offering.instructor.name))].sort()}
       types={[...new Set(materials.map((material) => material.type))].sort()}

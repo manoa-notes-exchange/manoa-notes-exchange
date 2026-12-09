@@ -838,3 +838,15 @@ body {
     padding: 1.5rem;
   }
 }
+
+/* #47: the clickable stars in RateControl. They're Bootstrap link buttons,
+   which default to blue and underlined, so match them to the gold display stars. */
+.btn.rate-star {
+  --bs-btn-color: var(--manoa-gold);
+  --bs-btn-hover-color: #c98700;
+  --bs-btn-active-color: #c98700;
+  --bs-btn-disabled-color: var(--manoa-gold);
+  font-size: 1.15rem;
+  line-height: 1;
+  text-decoration: none;
+}

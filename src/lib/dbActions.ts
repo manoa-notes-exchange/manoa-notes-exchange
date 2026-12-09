@@ -10,16 +10,23 @@ import { AddCourseSchema, UploadMaterialSchema } from './validationSchemas';
 
 /**
  * Creates a new user in the database.
- * @param credentials, an object with the following properties: email, password.
+ * Checking "I teach at UH" only creates a pending request.
+ * Every new account still receives the USER role.
  */
-export async function createUser(credentials: { email: string; password: string }) {
+export async function createUser(credentials: {
+  email: string;
+  password: string;
+  instructorRequested?: boolean;
+}) {
   // console.log(`createUser data: ${JSON.stringify(credentials, null, 2)}`);
   const password = await hash(credentials.password, 10);
+
   await prisma.user.create({
     data: {
       email: credentials.email,
       password,
       role: Role.USER,
+      instructorRequested: credentials.instructorRequested === true,
     },
   });
 }
@@ -257,6 +264,7 @@ export async function makeInstructor(
       where: { id: user.id },
       data: {
         role: Role.INSTRUCTOR,
+        instructorRequested: false,
       },
     }),
 
@@ -267,6 +275,62 @@ export async function makeInstructor(
       },
     }),
   ]);
+
+  return { ok: true };
+}
+
+/** Result returned when an instructor request is dismissed. */
+export type DismissInstructorRequestResult =
+  | { ok: true }
+  | { ok: false; message: string };
+
+/**
+ * Dismisses a pending instructor request.
+ * Checks the ADMIN role on the server so non-admins cannot bypass the page.
+ */
+export async function dismissInstructorRequest(
+  userId: number,
+): Promise<DismissInstructorRequestResult> {
+  const session = await auth();
+  const email = session?.user?.email;
+
+  if (!email) {
+    return {
+      ok: false,
+      message: 'Please sign in as an admin.',
+    };
+  }
+
+  const admin = await prisma.user.findUnique({
+    where: { email },
+  });
+
+  if (!admin || admin.role !== Role.ADMIN) {
+    return {
+      ok: false,
+      message: 'Only admins can dismiss instructor requests.',
+    };
+  }
+
+  const requestedUser = await prisma.user.findUnique({
+    where: { id: userId },
+  });
+
+  if (!requestedUser) {
+    return {
+      ok: false,
+      message: 'The requested user was not found.',
+    };
+  }
+
+  await prisma.user.update({
+    where: { id: requestedUser.id },
+    data: {
+      instructorRequested: false,
+    },
+  });
+
+  revalidatePath('/admin');
 
   return { ok: true };
 }
@@ -521,4 +585,100 @@ export async function toggleBookmark(
     ok: true,
     bookmarked: true,
   };
+}
+
+// #47: ratings. A student rates a course or a material 1 to 5 stars, once each,
+// and can change it later. Who is rating comes from the session, never from the page.
+// No instructor ratings, per the professor's M2 feedback.
+
+export type RateResult =
+  | { ok: true; average: number; count: number; stars: number }
+  | { ok: false; message: string; signIn?: boolean };
+
+/** Checks the stars are a whole number from 1 to 5 (the page sends a number, but the server checks again). */
+const validStars = (stars: unknown): stars is number => (
+  typeof stars === 'number' && Number.isInteger(stars) && stars >= 1 && stars <= 5
+);
+
+/** The signed-in user's id, or null when nobody is signed in or the account is gone. */
+const signedInUserId = async (): Promise<number | null> => {
+  const session = await auth();
+  const email = session?.user?.email;
+  if (!email) {
+    return null;
+  }
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  return user?.id ?? null;
+};
+
+/** Saves (or changes) the signed-in user's rating of one material, then returns the new average. */
+export async function rateMaterial(materialId: number, stars: number): Promise<RateResult> {
+  const userId = await signedInUserId();
+  if (userId === null) {
+    return { ok: false, message: 'Please sign in to rate materials.', signIn: true };
+  }
+  if (!validStars(stars)) {
+    return { ok: false, message: 'Ratings are from 1 to 5 stars.' };
+  }
+  if (!Number.isInteger(materialId)) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  // Hidden materials can't be rated, the same rule bookmarks use (#36).
+  const material = await prisma.material.findUnique({
+    where: { id: materialId },
+    select: { hidden: true, offering: { select: { courseId: true } } },
+  });
+  if (!material || material.hidden) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  // One row per user per material (@@unique in the schema), so rating again updates it.
+  await prisma.materialRating.upsert({
+    where: { userId_materialId: { userId, materialId } },
+    create: { userId, materialId, stars },
+    update: { stars },
+  });
+
+  const totals = await prisma.materialRating.aggregate({
+    where: { materialId },
+    _avg: { stars: true },
+    _count: { _all: true },
+  });
+  revalidatePath(`/courses/${material.offering.courseId}`);
+  return { ok: true, average: totals._avg.stars ?? stars, count: totals._count._all, stars };
+}
+
+/** Saves (or changes) the signed-in user's rating of one course, then returns the new average. */
+export async function rateCourse(courseId: number, stars: number): Promise<RateResult> {
+  const userId = await signedInUserId();
+  if (userId === null) {
+    return { ok: false, message: 'Please sign in to rate courses.', signIn: true };
+  }
+  if (!validStars(stars)) {
+    return { ok: false, message: 'Ratings are from 1 to 5 stars.' };
+  }
+  if (!Number.isInteger(courseId)) {
+    return { ok: false, message: 'That course could not be found.' };
+  }
+
+  const course = await prisma.course.findUnique({ where: { id: courseId }, select: { id: true } });
+  if (!course) {
+    return { ok: false, message: 'That course could not be found.' };
+  }
+
+  await prisma.courseRating.upsert({
+    where: { userId_courseId: { userId, courseId } },
+    create: { userId, courseId, stars },
+    update: { stars },
+  });
+
+  const totals = await prisma.courseRating.aggregate({
+    where: { courseId },
+    _avg: { stars: true },
+    _count: { _all: true },
+  });
+  revalidatePath(`/courses/${courseId}`);
+  revalidatePath('/search');
+  return { ok: true, average: totals._avg.stars ?? stars, count: totals._count._all, stars };
 }

@@ -15,7 +15,11 @@ import {
   Table,
   Tabs,
 } from 'react-bootstrap';
-import { addOffering, makeInstructor } from '@/lib/dbActions';
+import {
+  addOffering,
+  dismissInstructorRequest,
+  makeInstructor,
+} from '@/lib/dbActions';
 
 interface ReportItem {
   id: number;
@@ -42,6 +46,7 @@ interface UserOption {
   id: number;
   email: string;
   role: 'USER' | 'INSTRUCTOR' | 'ADMIN';
+  instructorRequested: boolean;
   instructor: {
     id: number;
     name: string;
@@ -108,6 +113,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     Record<number, string>
   >({});
   const [promotingUserId, setPromotingUserId] = useState<number | null>(null);
+  const [dismissingUserId, setDismissingUserId] = useState<number | null>(null);
   const [userFeedback, setUserFeedback] = useState<{
     variant: 'success' | 'danger';
     message: string;
@@ -191,6 +197,36 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
       });
     } finally {
       setPromotingUserId(null);
+    }
+  };
+
+  const handleDismissRequest = async (userId: number) => {
+    setUserFeedback(null);
+    setDismissingUserId(userId);
+
+    try {
+      const result = await dismissInstructorRequest(userId);
+
+      if (!result.ok) {
+        setUserFeedback({
+          variant: 'danger',
+          message: result.message,
+        });
+      } else {
+        setUserFeedback({
+          variant: 'success',
+          message: 'The instructor request was dismissed.',
+        });
+
+        router.refresh();
+      }
+    } catch {
+      setUserFeedback({
+        variant: 'danger',
+        message: 'Something went wrong while dismissing the request.',
+      });
+    } finally {
+      setDismissingUserId(null);
     }
   };
 
@@ -291,6 +327,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <tr>
                 <th>Email</th>
                 <th>Role</th>
+                <th>Instructor request</th>
                 <th>Linked instructor</th>
                 <th>Action</th>
               </tr>
@@ -311,6 +348,18 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                     <td>
                       {user.role === 'USER' ? 'Student' : user.role}
+                    </td>
+
+                    <td>
+                      {user.instructorRequested ? (
+                        <Badge bg="warning" text="dark">
+                          Pending
+                        </Badge>
+                      ) : (
+                        <span className="text-muted">
+                          None
+                        </span>
+                      )}
                     </td>
 
                     <td>
@@ -349,6 +398,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             variant="success"
                             disabled={
                               promotingUserId === user.id
+                              || dismissingUserId === user.id
                               || !selectedInstructorByUser[user.id]
                             }
                             onClick={() => handleMakeInstructor(user.id)}
@@ -357,6 +407,22 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               ? 'Updating...'
                               : 'Make instructor'}
                           </Button>
+
+                          {user.instructorRequested && (
+                            <Button
+                              type="button"
+                              variant="outline-secondary"
+                              disabled={
+                                dismissingUserId === user.id
+                                || promotingUserId === user.id
+                              }
+                              onClick={() => handleDismissRequest(user.id)}
+                            >
+                              {dismissingUserId === user.id
+                                ? 'Dismissing...'
+                                : 'Dismiss'}
+                            </Button>
+                          )}
                         </div>
                       ) : (
                         <span className="text-muted">

@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { BoxArrowUpRight } from 'react-bootstrap-icons';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { linkLabel } from '@/lib/linkLabel';
 
 const HomePage = async () => {
   const session = await auth();
@@ -104,6 +106,10 @@ const HomePage = async () => {
           <div className="card">
             <div className="card-header">
               <strong>New in your saved courses</strong>
+              {/* #47: say that this is only the newest five, so nobody thinks the rest are gone. */}
+              <div className="small text-secondary">
+                The 5 newest uploads. Open a course to see all of its materials.
+              </div>
             </div>
 
             <div className="card-body p-0">
@@ -122,19 +128,10 @@ const HomePage = async () => {
                   key={material.id}
                 >
                   <div className="me-3">
-                    <h5 className="mb-1">
-                      {/* Opens in a new tab and passes nothing back to our page (#26 safety). */}
-                      <a
-                        className="text-success"
-                        href={material.link}
-                        target="_blank"
-                        rel="noopener noreferrer nofollow"
-                      >
-                        {material.title}
-                      </a>
-                    </h5>
+                    {/* #47: same layout as the course page, a bold title with the link under it. */}
+                    <div className="fw-semibold mb-1">{material.title}</div>
 
-                    <div className="text-secondary">
+                    <div className="small text-secondary">
                       <Link className="text-secondary" href={`/courses/${material.offering.course.id}`}>
                         {material.offering.course.courseCode}
                       </Link>
@@ -143,6 +140,19 @@ const HomePage = async () => {
                       {material.outdatedNote && (
                         <span className="badge bg-warning text-dark ms-2">Outdated</span>
                       )}
+                    </div>
+
+                    <div className="small mt-1">
+                      {/* Opens in a new tab and passes nothing back to our page (#26 safety). */}
+                      <a
+                        href={material.link}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        aria-label={`${linkLabel(material.link)}: ${material.title} (opens in a new tab)`}
+                      >
+                        {linkLabel(material.link)}
+                        <BoxArrowUpRight className="ms-1" aria-hidden="true" />
+                      </a>
                     </div>
                   </div>
 
@@ -207,19 +217,27 @@ const HomePage = async () => {
                     data-testid="home-bookmark"
                     key={bookmark.id}
                   >
-                    <a
-                      className="text-success"
-                      href={bookmark.material.link}
-                      target="_blank"
-                      rel="noopener noreferrer nofollow"
-                    >
-                      {bookmark.material.title}
-                    </a>
+                    <div className="fw-semibold">{bookmark.material.title}</div>
 
                     <div className="small text-secondary mt-1">
-                      {bookmark.material.offering.course.courseCode}
+                      <Link className="text-secondary" href={`/courses/${bookmark.material.offering.course.id}`}>
+                        {bookmark.material.offering.course.courseCode}
+                      </Link>
                       {' · '}
                       {bookmark.material.offering.semester}
+                    </div>
+
+                    <div className="small mt-1">
+                      {/* Opens in a new tab and passes nothing back to our page (#26 safety). */}
+                      <a
+                        href={bookmark.material.link}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        aria-label={`${linkLabel(bookmark.material.link)}: ${bookmark.material.title} (opens in a new tab)`}
+                      >
+                        {linkLabel(bookmark.material.link)}
+                        <BoxArrowUpRight className="ms-1" aria-hidden="true" />
+                      </a>
                     </div>
                   </div>
                 ))
