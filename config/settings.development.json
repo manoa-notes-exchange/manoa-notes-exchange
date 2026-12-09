@@ -1,17 +1,190 @@
 {
   "defaultAccounts": [
-    { "email": "admin@foo.com", "password": "changeme", "role": "ADMIN" },
-    { "email": "john@foo.com", "password": "changeme" },
-    { "email": "instructor@foo.com", "password": "changeme", "role": "INSTRUCTOR", "instructor": "Instructor A" }
+    {
+      "email": "admin@foo.com",
+      "password": "changeme",
+      "role": "ADMIN"
+    },
+    {
+      "email": "john@foo.com",
+      "password": "changeme"
+    },
+    {
+      "email": "student1@foo.com",
+      "password": "changeme"
+    },
+    {
+      "email": "student2@foo.com",
+      "password": "changeme"
+    },
+    {
+      "email": "student3@foo.com",
+      "password": "changeme"
+    },
+    {
+      "email": "instructor@foo.com",
+      "password": "changeme",
+      "role": "INSTRUCTOR",
+      "instructor": "Instructor A"
+    }
   ],
   "defaultCourses": [
-    { "courseCode": "ICS 314", "courseName": "Software Engineering I", "rating": 4.5 },
-    { "courseCode": "ICS 311", "courseName": "Algorithms", "rating": 4 }
+    {
+      "courseCode": "ICS 111",
+      "courseName": "Introduction to Computer Science I",
+      "rating": 4
+    },
+    {
+      "courseCode": "ICS 211",
+      "courseName": "Introduction to Computer Science II",
+      "rating": 4.2
+    },
+    {
+      "courseCode": "ICS 212",
+      "courseName": "Program Structure",
+      "rating": 3.8
+    },
+    {
+      "courseCode": "ICS 241",
+      "courseName": "Discrete Mathematics for Computer Science II",
+      "rating": 3.9
+    },
+    {
+      "courseCode": "ICS 311",
+      "courseName": "Algorithms",
+      "rating": 4
+    },
+    {
+      "courseCode": "ICS 312",
+      "courseName": "Machine-Level and Systems Programming",
+      "rating": 3.7
+    },
+    {
+      "courseCode": "ICS 314",
+      "courseName": "Software Engineering I",
+      "rating": 4.5
+    },
+    {
+      "courseCode": "ICS 321",
+      "courseName": "Database Systems I",
+      "rating": 4.1
+    },
+    {
+      "courseCode": "ICS 355",
+      "courseName": "Security and Trust I",
+      "rating": 4.3
+    },
+    {
+      "courseCode": "ICS 369",
+      "courseName": "Introduction to Computer Animation",
+      "rating": 4.4
+    },
+    {
+      "courseCode": "ICS 481",
+      "courseName": "Computer Graphics",
+      "rating": 4.6
+    }
   ],
   "defaultOfferings": [
-    { "courseCode": "ICS 314", "semester": "Fall 2026", "instructor": "Instructor A" },
-    { "courseCode": "ICS 314", "semester": "Fall 2026", "instructor": "Instructor B" },
-    { "courseCode": "ICS 314", "semester": "Spring 2027", "instructor": "Instructor A" },
-    { "courseCode": "ICS 311", "semester": "Fall 2026", "instructor": "Instructor C" }
+    {
+      "courseCode": "ICS 111",
+      "semester": "Fall 2026",
+      "instructor": "Instructor D"
+    },
+    {
+      "courseCode": "ICS 111",
+      "semester": "Spring 2027",
+      "instructor": "Instructor E"
+    },
+    {
+      "courseCode": "ICS 211",
+      "semester": "Fall 2026",
+      "instructor": "Instructor B"
+    },
+    {
+      "courseCode": "ICS 211",
+      "semester": "Spring 2027",
+      "instructor": "Instructor D"
+    },
+    {
+      "courseCode": "ICS 212",
+      "semester": "Fall 2026",
+      "instructor": "Instructor C"
+    },
+    {
+      "courseCode": "ICS 241",
+      "semester": "Fall 2026",
+      "instructor": "Instructor E"
+    },
+    {
+      "courseCode": "ICS 241",
+      "semester": "Spring 2027",
+      "instructor": "Instructor A"
+    },
+    {
+      "courseCode": "ICS 311",
+      "semester": "Fall 2026",
+      "instructor": "Instructor C"
+    },
+    {
+      "courseCode": "ICS 311",
+      "semester": "Spring 2027",
+      "instructor": "Instructor C"
+    },
+    {
+      "courseCode": "ICS 312",
+      "semester": "Fall 2026",
+      "instructor": "Instructor B"
+    },
+    {
+      "courseCode": "ICS 314",
+      "semester": "Fall 2026",
+      "instructor": "Instructor A"
+    },
+    {
+      "courseCode": "ICS 314",
+      "semester": "Fall 2026",
+      "instructor": "Instructor B"
+    },
+    {
+      "courseCode": "ICS 314",
+      "semester": "Spring 2027",
+      "instructor": "Instructor A"
+    },
+    {
+      "courseCode": "ICS 321",
+      "semester": "Fall 2026",
+      "instructor": "Instructor D"
+    },
+    {
+      "courseCode": "ICS 321",
+      "semester": "Spring 2027",
+      "instructor": "Instructor D"
+    },
+    {
+      "courseCode": "ICS 355",
+      "semester": "Fall 2026",
+      "instructor": "Instructor F"
+    },
+    {
+      "courseCode": "ICS 355",
+      "semester": "Spring 2027",
+      "instructor": "Instructor F"
+    },
+    {
+      "courseCode": "ICS 369",
+      "semester": "Spring 2027",
+      "instructor": "Instructor E"
+    },
+    {
+      "courseCode": "ICS 481",
+      "semester": "Fall 2026",
+      "instructor": "Instructor A"
+    },
+    {
+      "courseCode": "ICS 481",
+      "semester": "Spring 2027",
+      "instructor": "Instructor E"
+    }
   ]
 }
