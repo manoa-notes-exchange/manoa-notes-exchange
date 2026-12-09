@@ -78,6 +78,7 @@ const SignUp = () => {
                     isInvalid={Boolean(errors.email)}
                   />
 
+                  <Form.Text muted>Must be a valid hawaii.edu email address</Form.Text>
                   <Form.Control.Feedback type="invalid">
                     {errors.email?.message}
                   </Form.Control.Feedback>
