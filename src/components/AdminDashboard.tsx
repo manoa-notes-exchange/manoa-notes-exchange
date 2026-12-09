@@ -15,11 +15,14 @@ import {
   Table,
   Tabs,
 } from 'react-bootstrap';
+import { ValidationError } from 'yup';
 import {
+  addCourse,
   addOffering,
   dismissInstructorRequest,
   makeInstructor,
 } from '@/lib/dbActions';
+import { AddCourseSchema } from '@/lib/validationSchemas';
 
 interface ReportItem {
   id: number;
@@ -95,6 +98,15 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 }) => {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<string>('reports');
+  const [courseList, setCourseList] = useState<CourseOption[]>(courses);
+  const [newCourseCode, setNewCourseCode] = useState<string>('');
+  const [newCourseName, setNewCourseName] = useState<string>('');
+  const [courseFeedback, setCourseFeedback] = useState<{
+    variant: 'success' | 'danger';
+    message: string;
+  } | null>(null);
+  const [addingCourse, setAddingCourse] = useState<boolean>(false);
+
   const [courseId, setCourseId] = useState<string>(
     courses[0] ? String(courses[0].id) : '',
   );
@@ -120,6 +132,51 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   } | null>(null);
 
   const isAddingNewInstructor = selectedInstructor === NEW_INSTRUCTOR_OPTION;
+
+  const handleAddCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCourseFeedback(null);
+
+    let validated;
+    try {
+      validated = await AddCourseSchema.validate({
+        code: newCourseCode,
+        name: newCourseName,
+      });
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        setCourseFeedback({ variant: 'danger', message: error.message });
+        return;
+      }
+      throw error;
+    }
+
+    setAddingCourse(true);
+    try {
+      const result = await addCourse(validated);
+
+      if (!result.ok) {
+        setCourseFeedback({ variant: 'danger', message: result.message });
+      } else {
+        setCourseList((prev) => [...prev, result.course].sort((a, b) => a.courseCode.localeCompare(b.courseCode)));
+        setCourseId(String(result.course.id));
+        setNewCourseCode('');
+        setNewCourseName('');
+        setCourseFeedback({
+          variant: 'success',
+          message: `Added ${result.course.courseCode} (${result.course.courseName}).`,
+        });
+        router.refresh();
+      }
+    } catch {
+      setCourseFeedback({
+        variant: 'danger',
+        message: 'Something went wrong while adding the course.',
+      });
+    } finally {
+      setAddingCourse(false);
+    }
+  };
 
   const handleAddOffering = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -302,9 +359,81 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </Tab>
 
         <Tab eventKey="courses" title="Courses and semesters">
-          <p className="text-muted py-3">
-            Manage existing courses and semester offerings here.
-          </p>
+          <Card className="mt-3 shadow-sm">
+            <Card.Header className="bg-light fw-semibold">
+              Add a course
+            </Card.Header>
+
+            <Card.Body>
+              {courseFeedback && (
+                <Alert
+                  variant={courseFeedback.variant}
+                  dismissible
+                  onClose={() => setCourseFeedback(null)}
+                >
+                  {courseFeedback.message}
+                </Alert>
+              )}
+
+              <Form onSubmit={handleAddCourse}>
+                <Row className="g-3 align-items-end">
+                  <Col xs={12} md={4}>
+                    <Form.Group controlId="newCourseCode">
+                      <Form.Label>Course code</Form.Label>
+                      <Form.Control
+                        type="text"
+                        placeholder="e.g. ENG 100"
+                        value={newCourseCode}
+                        onChange={(e) => setNewCourseCode(e.target.value)}
+                        required
+                      />
+                    </Form.Group>
+                  </Col>
+
+                  <Col xs={12} md={6}>
+                    <Form.Group controlId="newCourseName">
+                      <Form.Label>Course name</Form.Label>
+                      <Form.Control
+                        type="text"
+                        placeholder="e.g. Composition I"
+                        value={newCourseName}
+                        onChange={(e) => setNewCourseName(e.target.value)}
+                        required
+                      />
+                    </Form.Group>
+                  </Col>
+
+                  <Col xs={12} md={2}>
+                    <Button
+                      type="submit"
+                      variant="success"
+                      className="w-100"
+                      disabled={addingCourse}
+                    >
+                      {addingCourse ? 'Adding...' : 'Add course'}
+                    </Button>
+                  </Col>
+                </Row>
+              </Form>
+            </Card.Body>
+          </Card>
+
+          <Table responsive hover size="sm" className="align-middle mt-4">
+            <thead>
+              <tr>
+                <th>Course code</th>
+                <th>Course name</th>
+              </tr>
+            </thead>
+            <tbody>
+              {courseList.map((course) => (
+                <tr key={course.id}>
+                  <td className="fw-semibold">{course.courseCode}</td>
+                  <td>{course.courseName}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
         </Tab>
 
         <Tab eventKey="users" title="Users">
@@ -466,7 +595,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     value={courseId}
                     onChange={(e) => setCourseId(e.target.value)}
                   >
-                    {courses.map((c) => (
+                    {courseList.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.courseCode}
                       </option>

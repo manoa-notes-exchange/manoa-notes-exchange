@@ -38,9 +38,11 @@ export const UploadMaterialSchema = Yup.object({
 export const AddCourseSchema = Yup.object({
   code: Yup.string()
     .trim()
-    .transform((value) => (typeof value === 'string' ? value.toUpperCase().replace(/\s+/g, ' ') : value))
+    .transform((value) => (typeof value === 'string'
+      ? value.toUpperCase().replace(/\s+/g, ' ').replace(/^([A-Z]{2,6})\s?(\d)/, '$1 $2')
+      : value))
     .max(20, 'Course code must be 20 characters or less')
-    .matches(/^[A-Z]{2,6}\s?\d{2,4}[A-Z]?$/, 'Enter a course code like ICS 314 or ENG 100')
+    .matches(/^[A-Z]{2,6}\s\d{2,4}[A-Z]?$/, 'Enter a course code like ICS 314 or ENG 100')
     .required('Course code is required'),
   name: Yup.string()
     .trim()

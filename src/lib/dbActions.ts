@@ -204,6 +204,69 @@ export async function addOffering(input: {
   return { ok: true };
 }
 
+/** What addCourse tells the Admin form: saved with the new course, or a message to show. */
+export type AddCourseResult =
+  | { ok: true; course: { id: number; courseCode: string; courseName: string } }
+  | { ok: false; message: string };
+
+/**
+ * Creates a new course (#34).
+ * Checks the ADMIN role on the server and refuses duplicate course codes.
+ */
+export async function addCourse(form: unknown): Promise<AddCourseResult> {
+  const session = await auth();
+  const email = session?.user?.email;
+  if (!email) {
+    return { ok: false, message: 'Please sign in as an admin.' };
+  }
+
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user || user.role !== Role.ADMIN) {
+    return { ok: false, message: 'Only admins can add courses.' };
+  }
+
+  let parsed;
+  try {
+    parsed = await AddCourseSchema.validate(form, { stripUnknown: true });
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return { ok: false, message: error.message };
+    }
+    throw error;
+  }
+
+  const existingCourse = await prisma.course.findUnique({
+    where: { courseCode: parsed.code },
+  });
+
+  if (existingCourse) {
+    return {
+      ok: false,
+      message: `${parsed.code} already exists.`,
+    };
+  }
+
+  const created = await prisma.course.create({
+    data: {
+      courseCode: parsed.code,
+      courseName: parsed.name,
+      instructor: [],
+      semester: [],
+    },
+    select: {
+      id: true,
+      courseCode: true,
+      courseName: true,
+    },
+  });
+
+  revalidatePath('/admin');
+  revalidatePath('/search');
+  revalidatePath('/upload');
+
+  return { ok: true, course: created };
+}
+
 /** What instructor actions tell the page: successful, or a message to show. */
 export type InstructorActionResult = { ok: true } | { ok: false; message: string };
 
