@@ -47,7 +47,6 @@ model Course {
   // Fixed seed number from M1. #47 shows the real average from CourseRating
   // instead; #60 can drop this column later.
   rating     Decimal        @default(5.0)
-  // Old M1 lists, no longer used after #25 (offerings replace them).
   offerings  Offering[]
   user       User[]
   // Real ratings from students (#47).
