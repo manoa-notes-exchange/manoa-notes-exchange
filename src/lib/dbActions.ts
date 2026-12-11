@@ -6,20 +6,27 @@ import { Role } from '@prisma/client';
 import { ValidationError } from 'yup';
 import { prisma } from './prisma';
 import { auth } from './auth';
-import { UploadMaterialSchema } from './validationSchemas';
+import { AddCourseSchema, REPORT_REASONS, UploadMaterialSchema } from './validationSchemas';
 
 /**
  * Creates a new user in the database.
- * @param credentials, an object with the following properties: email, password.
+ * Checking "I teach at UH" only creates a pending request.
+ * Every new account still receives the USER role.
  */
-export async function createUser(credentials: { email: string; password: string }) {
+export async function createUser(credentials: {
+  email: string;
+  password: string;
+  instructorRequested?: boolean;
+}) {
   // console.log(`createUser data: ${JSON.stringify(credentials, null, 2)}`);
   const password = await hash(credentials.password, 10);
+
   await prisma.user.create({
     data: {
       email: credentials.email,
       password,
       role: Role.USER,
+      instructorRequested: credentials.instructorRequested === true,
     },
   });
 }
@@ -197,6 +204,69 @@ export async function addOffering(input: {
   return { ok: true };
 }
 
+/** What addCourse tells the Admin form: saved with the new course, or a message to show. */
+export type AddCourseResult =
+  | { ok: true; course: { id: number; courseCode: string; courseName: string } }
+  | { ok: false; message: string };
+
+/**
+ * Creates a new course (#34).
+ * Checks the ADMIN role on the server and refuses duplicate course codes.
+ */
+export async function addCourse(form: unknown): Promise<AddCourseResult> {
+  const session = await auth();
+  const email = session?.user?.email;
+  if (!email) {
+    return { ok: false, message: 'Please sign in as an admin.' };
+  }
+
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user || user.role !== Role.ADMIN) {
+    return { ok: false, message: 'Only admins can add courses.' };
+  }
+
+  let parsed;
+  try {
+    parsed = await AddCourseSchema.validate(form, { stripUnknown: true });
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return { ok: false, message: error.message };
+    }
+    throw error;
+  }
+
+  const existingCourse = await prisma.course.findUnique({
+    where: { courseCode: parsed.code },
+  });
+
+  if (existingCourse) {
+    return {
+      ok: false,
+      message: `${parsed.code} already exists.`,
+    };
+  }
+
+  const created = await prisma.course.create({
+    data: {
+      courseCode: parsed.code,
+      courseName: parsed.name,
+      instructor: [],
+      semester: [],
+    },
+    select: {
+      id: true,
+      courseCode: true,
+      courseName: true,
+    },
+  });
+
+  revalidatePath('/admin');
+  revalidatePath('/search');
+  revalidatePath('/upload');
+
+  return { ok: true, course: created };
+}
+
 /** What instructor actions tell the page: successful, or a message to show. */
 export type InstructorActionResult = { ok: true } | { ok: false; message: string };
 
@@ -257,6 +327,7 @@ export async function makeInstructor(
       where: { id: user.id },
       data: {
         role: Role.INSTRUCTOR,
+        instructorRequested: false,
       },
     }),
 
@@ -267,6 +338,62 @@ export async function makeInstructor(
       },
     }),
   ]);
+
+  return { ok: true };
+}
+
+/** Result returned when an instructor request is dismissed. */
+export type DismissInstructorRequestResult =
+  | { ok: true }
+  | { ok: false; message: string };
+
+/**
+ * Dismisses a pending instructor request.
+ * Checks the ADMIN role on the server so non-admins cannot bypass the page.
+ */
+export async function dismissInstructorRequest(
+  userId: number,
+): Promise<DismissInstructorRequestResult> {
+  const session = await auth();
+  const email = session?.user?.email;
+
+  if (!email) {
+    return {
+      ok: false,
+      message: 'Please sign in as an admin.',
+    };
+  }
+
+  const admin = await prisma.user.findUnique({
+    where: { email },
+  });
+
+  if (!admin || admin.role !== Role.ADMIN) {
+    return {
+      ok: false,
+      message: 'Only admins can dismiss instructor requests.',
+    };
+  }
+
+  const requestedUser = await prisma.user.findUnique({
+    where: { id: userId },
+  });
+
+  if (!requestedUser) {
+    return {
+      ok: false,
+      message: 'The requested user was not found.',
+    };
+  }
+
+  await prisma.user.update({
+    where: { id: requestedUser.id },
+    data: {
+      instructorRequested: false,
+    },
+  });
+
+  revalidatePath('/admin');
 
   return { ok: true };
 }
@@ -521,4 +648,379 @@ export async function toggleBookmark(
     ok: true,
     bookmarked: true,
   };
+}
+
+// #47: ratings. A student rates a course or a material 1 to 5 stars, once each,
+// and can change it later. Who is rating comes from the session, never from the page.
+// No instructor ratings, per the professor's M2 feedback.
+
+export type RateResult =
+  | { ok: true; average: number; count: number; stars: number }
+  | { ok: false; message: string; signIn?: boolean };
+
+/** Checks the stars are a whole number from 1 to 5 (the page sends a number, but the server checks again). */
+const validStars = (stars: unknown): stars is number => (
+  typeof stars === 'number' && Number.isInteger(stars) && stars >= 1 && stars <= 5
+);
+
+/** The signed-in user's id, or null when nobody is signed in or the account is gone. */
+const signedInUserId = async (): Promise<number | null> => {
+  const session = await auth();
+  const email = session?.user?.email;
+  if (!email) {
+    return null;
+  }
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  return user?.id ?? null;
+};
+
+/** Saves (or changes) the signed-in user's rating of one material, then returns the new average. */
+export async function rateMaterial(materialId: number, stars: number): Promise<RateResult> {
+  const userId = await signedInUserId();
+  if (userId === null) {
+    return { ok: false, message: 'Please sign in to rate materials.', signIn: true };
+  }
+  if (!validStars(stars)) {
+    return { ok: false, message: 'Ratings are from 1 to 5 stars.' };
+  }
+  if (!Number.isInteger(materialId)) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  // Hidden materials can't be rated, the same rule bookmarks use (#36).
+  const material = await prisma.material.findUnique({
+    where: { id: materialId },
+    select: { hidden: true, offering: { select: { courseId: true } } },
+  });
+  if (!material || material.hidden) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  // One row per user per material (@@unique in the schema), so rating again updates it.
+  await prisma.materialRating.upsert({
+    where: { userId_materialId: { userId, materialId } },
+    create: { userId, materialId, stars },
+    update: { stars },
+  });
+
+  const totals = await prisma.materialRating.aggregate({
+    where: { materialId },
+    _avg: { stars: true },
+    _count: { _all: true },
+  });
+  revalidatePath(`/courses/${material.offering.courseId}`);
+  return { ok: true, average: totals._avg.stars ?? stars, count: totals._count._all, stars };
+}
+
+/** Saves (or changes) the signed-in user's rating of one course, then returns the new average. */
+export async function rateCourse(courseId: number, stars: number): Promise<RateResult> {
+  const userId = await signedInUserId();
+  if (userId === null) {
+    return { ok: false, message: 'Please sign in to rate courses.', signIn: true };
+  }
+  if (!validStars(stars)) {
+    return { ok: false, message: 'Ratings are from 1 to 5 stars.' };
+  }
+  if (!Number.isInteger(courseId)) {
+    return { ok: false, message: 'That course could not be found.' };
+  }
+
+  const course = await prisma.course.findUnique({ where: { id: courseId }, select: { id: true } });
+  if (!course) {
+    return { ok: false, message: 'That course could not be found.' };
+  }
+
+  await prisma.courseRating.upsert({
+    where: { userId_courseId: { userId, courseId } },
+    create: { userId, courseId, stars },
+    update: { stars },
+  });
+
+  const totals = await prisma.courseRating.aggregate({
+    where: { courseId },
+    _avg: { stars: true },
+    _count: { _all: true },
+  });
+  revalidatePath(`/courses/${courseId}`);
+  revalidatePath('/search');
+  return { ok: true, average: totals._avg.stars ?? stars, count: totals._count._all, stars };
+}
+
+// #48: reports and removing materials. A signed-in user reports a material once,
+// with one of the reasons below. An admin then keeps it (closes the report) or
+// removes it. Removing only hides the material (Material.hidden), so nothing is
+// deleted and ratings and bookmarks stay in the database.
+
+export type ReportResult =
+  | { ok: true }
+  | { ok: false; message: string; signIn?: boolean };
+
+/** Saves the signed-in user's report of one material. Who is reporting comes from the session. */
+export async function reportMaterial(materialId: number, reason: string): Promise<ReportResult> {
+  const userId = await signedInUserId();
+  if (userId === null) {
+    return { ok: false, message: 'Please sign in to report materials.', signIn: true };
+  }
+  if (!(REPORT_REASONS as readonly string[]).includes(reason)) {
+    return { ok: false, message: 'Please choose a reason from the list.' };
+  }
+  if (!Number.isInteger(materialId)) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  const material = await prisma.material.findUnique({
+    where: { id: materialId },
+    select: { hidden: true },
+  });
+  if (!material || material.hidden) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  // One report per user per material (@@unique in the schema). Reporting again
+  // keeps the first report as it was, so a double click can't create two.
+  await prisma.report.upsert({
+    where: { userId_materialId: { userId, materialId } },
+    create: { userId, materialId, reason },
+    update: {},
+  });
+  revalidatePath('/admin');
+  return { ok: true };
+}
+
+/** The signed-in user if they are an admin, otherwise null. */
+const signedInAdmin = async () => {
+  const session = await auth();
+  const email = session?.user?.email;
+  if (!email) {
+    return null;
+  }
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, role: true } });
+  return user && user.role === Role.ADMIN ? user : null;
+};
+
+export type AdminActionResult = { ok: true } | { ok: false; message: string };
+
+/**
+ * Admin only: hides a material from every page and closes its open reports as REMOVED.
+ * Used by the Remove button on the course page and by Remove on the Reports tab.
+ */
+export async function removeMaterial(materialId: number): Promise<AdminActionResult> {
+  const admin = await signedInAdmin();
+  if (!admin) {
+    return { ok: false, message: 'Only admins can remove materials.' };
+  }
+  if (!Number.isInteger(materialId)) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  const material = await prisma.material.findUnique({
+    where: { id: materialId },
+    select: { offering: { select: { courseId: true } } },
+  });
+  if (!material) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  await prisma.$transaction([
+    prisma.material.update({ where: { id: materialId }, data: { hidden: true } }),
+    prisma.report.updateMany({
+      where: { materialId, status: 'OPEN' },
+      data: { status: 'REMOVED', resolvedAt: new Date() },
+    }),
+  ]);
+
+  revalidatePath(`/courses/${material.offering.courseId}`);
+  revalidatePath('/home');
+  revalidatePath('/admin');
+  return { ok: true };
+}
+
+/** Admin only: closes one report and leaves the material up. */
+export async function keepReportedMaterial(reportId: number): Promise<AdminActionResult> {
+  const admin = await signedInAdmin();
+  if (!admin) {
+    return { ok: false, message: 'Only admins can review reports.' };
+  }
+  if (!Number.isInteger(reportId)) {
+    return { ok: false, message: 'That report could not be found.' };
+  }
+
+  const closed = await prisma.report.updateMany({
+    where: { id: reportId, status: 'OPEN' },
+    data: { status: 'KEPT', resolvedAt: new Date() },
+  });
+  if (closed.count === 0) {
+    return { ok: false, message: 'That report was already reviewed.' };
+  }
+
+  revalidatePath('/admin');
+  return { ok: true };
+}
+
+/**
+ * #56: admin only. Deletes a course that has no materials, together with its
+ * offerings (semesters). Ratings and saves of the course go with it.
+ * A course with any materials, even removed (hidden) ones, is refused, so no
+ * shared material is ever deleted this way.
+ */
+export async function deleteCourse(courseId: number): Promise<AdminActionResult> {
+  const admin = await signedInAdmin();
+  if (!admin) {
+    return { ok: false, message: 'Only admins can delete courses.' };
+  }
+  if (!Number.isInteger(courseId)) {
+    return { ok: false, message: 'That course could not be found.' };
+  }
+
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: { courseCode: true },
+  });
+  if (!course) {
+    return { ok: false, message: 'That course could not be found.' };
+  }
+
+  const materialCount = await prisma.material.count({ where: { offering: { courseId } } });
+  if (materialCount > 0) {
+    return {
+      ok: false,
+      message: `${course.courseCode} has ${materialCount} ${materialCount === 1 ? 'material' : 'materials'}, so it can't be deleted.`,
+    };
+  }
+
+  await prisma.$transaction([
+    prisma.offering.deleteMany({ where: { courseId } }),
+    prisma.course.delete({ where: { id: courseId } }),
+  ]);
+
+  revalidatePath('/admin');
+  revalidatePath('/search');
+  revalidatePath('/upload');
+  revalidatePath('/home');
+  return { ok: true };
+}
+
+/** What the admin rename forms get back: saved with the new values, or a message to show. */
+export type RenameCourseResult =
+  | { ok: true; course: { id: number; courseCode: string; courseName: string } }
+  | { ok: false; message: string };
+
+/**
+ * #56: admin only. Changes a course's code and name, for fixing typos.
+ * Uses the same rules as Add course (#34) and refuses a code another course already has.
+ */
+export async function renameCourse(courseId: number, form: unknown): Promise<RenameCourseResult> {
+  const admin = await signedInAdmin();
+  if (!admin) {
+    return { ok: false, message: 'Only admins can rename courses.' };
+  }
+  if (!Number.isInteger(courseId)) {
+    return { ok: false, message: 'That course could not be found.' };
+  }
+
+  let parsed;
+  try {
+    parsed = await AddCourseSchema.validate(form, { stripUnknown: true });
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return { ok: false, message: error.message };
+    }
+    throw error;
+  }
+
+  const course = await prisma.course.findUnique({ where: { id: courseId }, select: { id: true } });
+  if (!course) {
+    return { ok: false, message: 'That course could not be found.' };
+  }
+  const sameCode = await prisma.course.findUnique({ where: { courseCode: parsed.code }, select: { id: true } });
+  if (sameCode && sameCode.id !== courseId) {
+    return { ok: false, message: `${parsed.code} already exists.` };
+  }
+
+  const updated = await prisma.course.update({
+    where: { id: courseId },
+    data: { courseCode: parsed.code, courseName: parsed.name },
+    select: { id: true, courseCode: true, courseName: true },
+  });
+
+  revalidatePath('/admin');
+  revalidatePath('/search');
+  revalidatePath('/upload');
+  revalidatePath(`/courses/${courseId}`);
+  return { ok: true, course: updated };
+}
+
+const MAX_INSTRUCTOR_NAME = 80;
+
+/**
+ * #56: admin only. Renames an instructor, for fixing typos. The new name shows
+ * everywhere that instructor appears. Refuses a name another instructor already
+ * has, ignoring capital letters, so "cam moore" can't sit next to "Cam Moore".
+ */
+export async function renameInstructor(instructorId: number, name: string): Promise<AdminActionResult> {
+  const admin = await signedInAdmin();
+  if (!admin) {
+    return { ok: false, message: 'Only admins can rename instructors.' };
+  }
+  const trimmed = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : '';
+  if (!trimmed) {
+    return { ok: false, message: 'Please enter a name.' };
+  }
+  if (trimmed.length > MAX_INSTRUCTOR_NAME) {
+    return { ok: false, message: `Names can be up to ${MAX_INSTRUCTOR_NAME} characters.` };
+  }
+  if (!Number.isInteger(instructorId)) {
+    return { ok: false, message: 'That instructor could not be found.' };
+  }
+
+  const instructor = await prisma.instructor.findUnique({ where: { id: instructorId }, select: { id: true } });
+  if (!instructor) {
+    return { ok: false, message: 'That instructor could not be found.' };
+  }
+  const sameName = await prisma.instructor.findFirst({
+    where: { name: { equals: trimmed, mode: 'insensitive' }, NOT: { id: instructorId } },
+    select: { name: true },
+  });
+  if (sameName) {
+    return { ok: false, message: `${sameName.name} already exists.` };
+  }
+
+  await prisma.instructor.update({ where: { id: instructorId }, data: { name: trimmed } });
+
+  revalidatePath('/admin');
+  revalidatePath('/search');
+  revalidatePath('/upload');
+  return { ok: true };
+}
+
+/**
+ * #56: admin only. Deletes an instructor who teaches no semesters and isn't
+ * connected to an account, such as a name left behind after its course was deleted.
+ */
+export async function deleteInstructor(instructorId: number): Promise<AdminActionResult> {
+  const admin = await signedInAdmin();
+  if (!admin) {
+    return { ok: false, message: 'Only admins can delete instructors.' };
+  }
+  if (!Number.isInteger(instructorId)) {
+    return { ok: false, message: 'That instructor could not be found.' };
+  }
+
+  const instructor = await prisma.instructor.findUnique({
+    where: { id: instructorId },
+    select: { name: true, userId: true, _count: { select: { offerings: true } } },
+  });
+  if (!instructor) {
+    return { ok: false, message: 'That instructor could not be found.' };
+  }
+  if (instructor._count.offerings > 0) {
+    return { ok: false, message: `${instructor.name} still teaches a semester, so they can't be deleted.` };
+  }
+  if (instructor.userId !== null) {
+    return { ok: false, message: `${instructor.name} is connected to an account, so they can't be deleted.` };
+  }
+
+  await prisma.instructor.delete({ where: { id: instructorId } });
+  revalidatePath('/admin');
+  return { ok: true };
 }

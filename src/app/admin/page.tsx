@@ -5,18 +5,21 @@ import { prisma } from '@/lib/prisma';
 
 const AdminPage = async () => {
   const session = await auth();
+
   adminProtectedPage(
     session as {
       user: { email: string; id: string; name: string };
     } | null,
   );
 
-  const [courses, instructors, users] = await Promise.all([
+  const [courses, instructors, users, openReports] = await Promise.all([
     prisma.course.findMany({
       select: {
         id: true,
         courseCode: true,
         courseName: true,
+        // #56: how many materials each course has, so Delete only shows for empty courses.
+        offerings: { select: { _count: { select: { materials: true } } } },
       },
       orderBy: {
         courseCode: 'asc',
@@ -28,6 +31,8 @@ const AdminPage = async () => {
         id: true,
         name: true,
         userId: true,
+        // #56: how many semesters each instructor teaches, so Delete only shows for unused names.
+        _count: { select: { offerings: true } },
       },
       orderBy: {
         name: 'asc',
@@ -39,6 +44,7 @@ const AdminPage = async () => {
         id: true,
         email: true,
         role: true,
+        instructorRequested: true,
         instructor: {
           select: {
             id: true,
@@ -50,14 +56,52 @@ const AdminPage = async () => {
         email: 'asc',
       },
     }),
+
+    // #48: open reports, newest first, with what the Reports tab needs to show.
+    prisma.report.findMany({
+      where: { status: 'OPEN' },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        reason: true,
+        createdAt: true,
+        user: { select: { email: true } },
+        material: {
+          select: {
+            id: true,
+            title: true,
+            offering: { select: { course: { select: { id: true, courseCode: true } } } },
+          },
+        },
+      },
+    }),
   ]);
+
+  // Only plain values go to the client component (dates become text).
+  const reports = openReports.map((report) => ({
+    id: report.id,
+    reason: report.reason,
+    reportedOn: report.createdAt.toLocaleDateString('en-US', { timeZone: 'Pacific/Honolulu' }),
+    reportedBy: report.user.email,
+    materialId: report.material.id,
+    materialTitle: report.material.title,
+    courseId: report.material.offering.course.id,
+    courseCode: report.material.offering.course.courseCode,
+  }));
 
   return (
     <main>
       <AdminDashboard
-        courses={courses}
-        instructors={instructors}
+        courses={courses.map(({ offerings, ...course }) => ({
+          ...course,
+          materialCount: offerings.reduce((sum, offering) => sum + offering._count.materials, 0),
+        }))}
+        instructors={instructors.map(({ _count, ...instructor }) => ({
+          ...instructor,
+          offeringCount: _count.offerings,
+        }))}
         users={users}
+        reports={reports}
       />
     </main>
   );

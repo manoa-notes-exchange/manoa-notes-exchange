@@ -31,8 +31,16 @@ test('an instructor marks their own material outdated, then clears it', async ({
   await expect(card).toBeVisible({ timeout: 10000 });
 
   // Mark it outdated with a reason. Save stays disabled until there is one.
-  await card.getByRole('button', { name: 'Mark outdated' }).click();
-  await expect(card.getByRole('button', { name: 'Save note' })).toBeDisabled();
+  // The card can be visible before React has hooked up its buttons, so keep clicking
+  // until the form opens (#47: the course page has more interactive parts now).
+  const saveNote = card.getByRole('button', { name: 'Save note' });
+  await expect(async () => {
+    if (await saveNote.count() === 0) {
+      await card.getByRole('button', { name: 'Mark outdated' }).click();
+    }
+    await expect(saveNote).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15000 });
+  await expect(saveNote).toBeDisabled();
   await card.getByLabel('Why is this outdated?').fill('The midterm format changed this year.');
   await card.getByRole('button', { name: 'Save note' }).click();
   await expect(card.getByText('The midterm format changed this year.')).toBeVisible({ timeout: 10000 });

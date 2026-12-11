@@ -19,22 +19,25 @@ enum Role {
 }
 
 model User {
-  id                Int              @id @default(autoincrement())
-  email             String           @unique
-  password          String
-  role              Role             @default(USER)
+  id                  Int              @id @default(autoincrement())
+  email               String           @unique
+  password            String
+  role                Role             @default(USER)
+  instructorRequested Boolean          @default(false)
   // Set when this account belongs to an instructor (used by #35).
-  instructor        Instructor?
+  instructor          Instructor?
   // Materials this account shared (#26).
-  materials         Material[]       @relation("UploadedMaterials")
+  materials           Material[]       @relation("UploadedMaterials")
   // Materials this account marked as outdated.
-  outdatedMaterials Material[]       @relation("OutdatedMaterials")
+  outdatedMaterials   Material[]       @relation("OutdatedMaterials")
   // Courses this account saved
-  saved             Course[]
-  bookmarks         Bookmark[]
+  saved               Course[]
+  bookmarks           Bookmark[]
   // Ratings this account gave (#47).
-  materialRatings   MaterialRating[]
-  courseRatings     CourseRating[]
+  materialRatings     MaterialRating[]
+  courseRatings       CourseRating[]
+  // Materials this account reported (#48).
+  reports             Report[]
 }
 
 model Course {
@@ -98,6 +101,8 @@ model Material {
   bookmarks      Bookmark[]
   // Star ratings from students (#47).
   ratings        MaterialRating[]
+  // Reports from students, reviewed by admins (#48).
+  reports        Report[]
 }
 
 model Bookmark {
@@ -145,4 +150,31 @@ model CourseRating {
 
   @@unique([userId, courseId])
   @@index([courseId])
+}
+
+// #48: what an admin decided about a report.
+// OPEN = waiting for review, KEPT = the material stays up, REMOVED = the material was hidden.
+enum ReportStatus {
+  OPEN
+  KEPT
+  REMOVED
+}
+
+// #48: a signed-in user flags a material for an admin to review, once per material.
+// Removing only hides the material (Material.hidden), so nothing is deleted.
+model Report {
+  id         Int          @id @default(autoincrement())
+  reason     String
+  status     ReportStatus @default(OPEN)
+  createdAt  DateTime     @default(now())
+  resolvedAt DateTime?
+
+  materialId Int
+  material   Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, materialId])
+  @@index([status])
 }

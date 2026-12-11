@@ -30,3 +30,36 @@ export const UploadMaterialSchema = Yup.object({
     .oneOf([true], 'Please confirm this is your own work and not copied exam or textbook content')
     .required(),
 });
+
+/**
+ * Rules for the Admin Add Course form (#34). Checked in AdminDashboard and again
+ * on the server in addCourse.
+ */
+export const AddCourseSchema = Yup.object({
+  code: Yup.string()
+    .trim()
+    .transform((value) => (typeof value === 'string'
+      ? value.toUpperCase().replace(/\s+/g, ' ').replace(/^([A-Z]{2,6})\s?(\d)/, '$1 $2')
+      : value))
+    .max(20, 'Course code must be 20 characters or less')
+    .matches(/^[A-Z]{2,6}\s\d{2,4}[A-Z]?$/, 'Enter a course code like ICS 314 or ENG 100')
+    .required('Course code is required'),
+  name: Yup.string()
+    .trim()
+    .max(120, 'Course name must be 120 characters or less')
+    .required('Course name is required'),
+});
+
+export type AddCourseInput = Yup.InferType<typeof AddCourseSchema>;
+
+/**
+ * #48: the reasons a material can be reported. Shown in the Report form and checked
+ * again on the server in reportMaterial. "Outdated" is left out on purpose:
+ * instructors mark that (#38), and old material isn't against the rules.
+ */
+export const REPORT_REASONS = [
+  'Copied exam',
+  'Textbook pages',
+  'Spam or off-topic',
+  'Unsafe or suspicious link',
+] as const;

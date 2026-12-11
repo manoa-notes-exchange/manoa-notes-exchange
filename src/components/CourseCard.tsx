@@ -10,12 +10,13 @@ type CourseCardProps = {
   courseId: number; // #32: used to link "View materials" to /courses/<id>
   courseCode: string;
   courseName: string;
-  rating: number;
+  rating: number; // #47: average of students' course ratings, 0 when there are none
+  ratingCount: number;
   semesters: string[];
   isSaved: boolean;
 };
 
-function CourseCard({ courseId, courseCode, courseName, rating, semesters, isSaved }: CourseCardProps) {
+function CourseCard({ courseId, courseCode, courseName, rating, ratingCount, semesters, isSaved }: CourseCardProps) {
   const [saved, setSaved] = useState(isSaved);
   const [isPending, startTransition] = useTransition();
   const [saveMessage, setSaveMessage] = useState('');
@@ -53,12 +54,23 @@ function CourseCard({ courseId, courseCode, courseName, rating, semesters, isSav
           ))}
         </div>
         <div>
-          <span role="img" aria-label={`Rated ${displayRating} out of 5`} className='stars'>
-            {'★'.repeat(fullStars)}
-            {hasHalfStar && <span className='halfStar'>★</span>}
-            <span className='emptyStars'>{'☆'.repeat(emptyStars)}</span>
-          </span>
-          <span className="ms-1">Materials</span>
+          {ratingCount > 0 ? (
+            <>
+              <span role="img" aria-label={`Rated ${displayRating.toFixed(1)} out of 5`} className='stars'>
+                {'★'.repeat(fullStars)}
+                {hasHalfStar && <span className='halfStar'>★</span>}
+                <span className='emptyStars'>{'☆'.repeat(emptyStars)}</span>
+              </span>
+              <span className="ms-1 text-muted small">
+                {displayRating.toFixed(1)}
+                {' · '}
+                {ratingCount}
+                {ratingCount === 1 ? ' rating' : ' ratings'}
+              </span>
+            </>
+          ) : (
+            <span className="text-muted small">No ratings yet</span>
+          )}
         </div>
       </Card.Body>
       <Card.Footer className="bg-white d-flex gap-2">
