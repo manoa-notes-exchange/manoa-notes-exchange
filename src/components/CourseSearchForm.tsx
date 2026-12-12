@@ -9,6 +9,7 @@ type CourseSearchFormProps = {
   courseNumber: string;
   semesters: string[];
   semester: string;
+  sort: string;
 };
 
 const CourseSearchForm = ({
@@ -17,6 +18,7 @@ const CourseSearchForm = ({
   courseNumber,
   semesters,
   semester,
+  sort,
 }: CourseSearchFormProps) => (
   <Form action="/search" method="get" className="border rounded p-3">
     <Row className="g-3 align-items-end">
@@ -42,7 +44,7 @@ const CourseSearchForm = ({
         </Form.Group>
       </Col>
 
-      <Col xs={12} md={6} lg={3}>
+      <Col xs={12} md={6} lg={2}>
         <Form.Group controlId="semester">
           <Form.Label>Offered in</Form.Label>
           <Form.Select name="semester" defaultValue={semester}>
@@ -52,7 +54,22 @@ const CourseSearchForm = ({
         </Form.Group>
       </Col>
 
-      <Col xs={12} md={6} lg={3}>
+      <Col xs={12} md={6} lg={2}>
+        <Form.Group controlId="sort">
+          <Form.Label>Sort by</Form.Label>
+          <Form.Select name="sort" defaultValue={sort}>
+            <option value="">Course code: A-Z</option>
+            <option value="code-desc">Course code: Z-A</option>
+            <option value="name">Course name: A-Z</option>
+            <option value="name-desc">Course name: Z-A</option>
+            <option value="highest">Highest rated</option>
+            <option value="lowest">Lowest rated</option>
+            <option value="most-ratings">Most ratings</option>
+          </Form.Select>
+        </Form.Group>
+      </Col>
+
+      <Col xs={12} md={6} lg={2}>
         <Button type="submit" variant="success" className="w-100">
           <SearchIcon aria-hidden="true" className="me-1" />
           Search

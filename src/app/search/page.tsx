@@ -8,6 +8,7 @@ type SearchParams = {
   department?: string | string[];
   courseNumber?: string | string[];
   semester?: string | string[];
+  sort?: string | string[];
 };
 
 const firstValue = (value: string | string[] | undefined) => (
@@ -72,6 +73,7 @@ const Search = async ({ searchParams }: { searchParams: Promise<SearchParams> })
   const department = departmentParam ?? '';
   const selectedCourseNumber = firstValue(params.courseNumber)?.trim() ?? '';
   const semester = firstValue(params.semester) ?? '';
+  const sort = firstValue(params.sort) ?? '';
   const semesters = sortSemesters([...new Set(courses.flatMap(semestersOf))]);
 
   const filteredCourses = courses.filter((course) => (
@@ -80,6 +82,35 @@ const Search = async ({ searchParams }: { searchParams: Promise<SearchParams> })
         || courseNumber(course.courseCode).toLowerCase().includes(selectedCourseNumber.toLowerCase()))
       && (semester === '' || semestersOf(course).includes(semester))
   ));
+  const sortedCourses = [...filteredCourses].sort((first, second) => {
+    const firstRating = ratingOf.get(first.id)?.average ?? 0;
+    const secondRating = ratingOf.get(second.id)?.average ?? 0;
+    const firstRatingCount = ratingOf.get(first.id)?.count ?? 0;
+    const secondRatingCount = ratingOf.get(second.id)?.count ?? 0;
+
+    if (sort === 'code-desc' || sort === 'course-code-desc') {
+      return second.courseCode.localeCompare(first.courseCode, undefined, { numeric: true });
+    }
+    if (sort === 'name' || sort === 'course-name') {
+      return first.courseName.localeCompare(second.courseName);
+    }
+    if (sort === 'name-desc' || sort === 'course-name-desc') {
+      return second.courseName.localeCompare(first.courseName);
+    }
+    if (sort === 'highest') {
+      return secondRating - firstRating
+        || first.courseCode.localeCompare(second.courseCode, undefined, { numeric: true });
+    }
+    if (sort === 'lowest') {
+      return firstRating - secondRating
+        || first.courseCode.localeCompare(second.courseCode, undefined, { numeric: true });
+    }
+    if (sort === 'most-ratings') {
+      return secondRatingCount - firstRatingCount
+        || first.courseCode.localeCompare(second.courseCode, undefined, { numeric: true });
+    }
+    return first.courseCode.localeCompare(second.courseCode, undefined, { numeric: true });
+  });
 
   return (
     <main>
@@ -92,15 +123,16 @@ const Search = async ({ searchParams }: { searchParams: Promise<SearchParams> })
           courseNumber={selectedCourseNumber}
           semesters={semesters}
           semester={semester}
+          sort={sort}
         />
 
         <p className='my-3' aria-live="polite">
           Showing {filteredCourses.length}{department ? ` ${department}` : ''} {filteredCourses.length === 1 ? 'course' : 'courses'}
         </p>
 
-        {filteredCourses.length > 0 ? (
+        {sortedCourses.length > 0 ? (
           <Row xs={1} md={2} lg={3} className="g-3">
-            {filteredCourses.map((course) => (
+            {sortedCourses.map((course) => (
               <Col key={course.id}>
                 <CourseCard
                   courseId={course.id}
