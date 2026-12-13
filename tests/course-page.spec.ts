@@ -46,15 +46,16 @@ test('landing course search opens an existing course', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'ICS 314: Software Engineering I' })).toBeVisible();
 });
 
-test('landing course search alerts when a course does not exist', async ({ page }) => {
+test('landing course search shows a red message when a course does not exist', async ({ page }) => {
   await page.goto('http://localhost:3000/');
   await page.getByRole('searchbox', { name: 'Search by department and course number' }).fill('ICS 999999');
 
-  const dialogPromise = page.waitForEvent('dialog');
   await page.getByRole('button', { name: 'Search' }).click();
-  const dialog = await dialogPromise;
-  expect(dialog.message()).toBe("that course doesn't exist at this time");
-  await dialog.accept();
 
+  await expect(page.locator('#course-search-error'))
+    .toHaveText('Course does not exist or has not been added to the site yet');
+  await expect(
+    page.getByRole('searchbox', { name: 'Search by department and course number' }),
+  ).toHaveClass(/is-invalid/);
   await expect(page).toHaveURL('http://localhost:3000/');
 });

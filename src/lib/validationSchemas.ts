@@ -31,6 +31,37 @@ export const UploadMaterialSchema = Yup.object({
     .required(),
 });
 
+export const UpdateProfileSchema = Yup.object({
+  name: Yup.string()
+    .trim()
+    .max(80, 'Name must be 80 characters or less')
+    .required('Name is required'),
+  profileImageUrl: Yup.string()
+    .trim()
+    .transform((value) => (value === '' ? undefined : value))
+    .max(2048, 'Profile picture URL must be 2048 characters or less')
+    .test('http-url', 'Enter a valid HTTP or HTTPS profile picture URL', (value) => {
+      if (!value) {
+        return true;
+      }
+
+      try {
+        const url = new URL(value);
+        return (url.protocol === 'http:' || url.protocol === 'https:')
+          && Boolean(url.hostname)
+          && !url.username
+          && !url.password;
+      } catch {
+        return false;
+      }
+    })
+    .optional(),
+  major: Yup.string()
+    .trim()
+    .max(100, 'Major must be 100 characters or less')
+    .default(''),
+});
+
 /**
  * Rules for the Admin Add Course form (#34). Checked in AdminDashboard and again
  * on the server in addCourse.
