@@ -34,6 +34,19 @@ const PrivacyPage = () => (
                   and the materials you bookmark, so My Home can show them to you.
                 </li>
                 <li className="mb-3">
+                  <strong>Ratings:</strong> The star ratings you give courses and
+                  materials, saved with your account so each person counts once and
+                  your Profile can list them.
+                </li>
+                <li className="mb-3">
+                  <strong>Reports:</strong> If you report a material, the reason and
+                  your account are saved so an admin can review it.
+                </li>
+                <li className="mb-3">
+                  <strong>Instructor Requests:</strong> If you check &quot;I teach at UH&quot;
+                  when you sign up, that request is saved for an admin to review.
+                </li>
+                <li className="mb-3">
                   <strong>Instructor Notes:</strong> If an instructor marks a
                   material as outdated, their note and account are saved with it.
                 </li>

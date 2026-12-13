@@ -46,8 +46,10 @@ interface CourseOption {
   id: number;
   courseCode: string;
   courseName: string;
-  // #56: materials in this course. Only courses with none can be deleted.
+  // #56: materials in this course, removed ones included. Only courses with none can be deleted.
   materialCount: number;
+  // #56: how many of those an admin removed (hidden). The table shows the rest, like the course page.
+  removedCount: number;
 }
 
 interface InstructorOption {
@@ -160,7 +162,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (!result.ok) {
         setCourseFeedback({ variant: 'danger', message: result.message });
       } else {
-        setCourseList((prev) => [...prev, { ...result.course, materialCount: 0 }].sort((a, b) => a.courseCode.localeCompare(b.courseCode)));
+        setCourseList((prev) => [...prev, { ...result.course, materialCount: 0, removedCount: 0 }].sort((a, b) => a.courseCode.localeCompare(b.courseCode)));
         setCourseId(String(result.course.id));
         setNewCourseCode('');
         setNewCourseName('');
@@ -668,7 +670,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       />
                     ) : course.courseName}
                   </td>
-                  <td>{course.materialCount}</td>
+                  <td>
+                    {course.materialCount - course.removedCount}
+                    {course.removedCount > 0 && (
+                      <span className="text-muted small">{` (${course.removedCount} removed)`}</span>
+                    )}
+                  </td>
                   <td className="text-end">
                     {renamingCourseId === course.id && (
                       <span className="d-inline-flex gap-2">

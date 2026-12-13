@@ -18,8 +18,9 @@ const AdminPage = async () => {
         id: true,
         courseCode: true,
         courseName: true,
-        // #56: how many materials each course has, so Delete only shows for empty courses.
-        offerings: { select: { _count: { select: { materials: true } } } },
+        // #56: each material's hidden flag, so the count matches the course page (removed
+        // materials are hidden, not deleted) and Delete still only shows for truly empty courses.
+        offerings: { select: { materials: { select: { hidden: true } } } },
       },
       orderBy: {
         courseCode: 'asc',
@@ -94,7 +95,11 @@ const AdminPage = async () => {
       <AdminDashboard
         courses={courses.map(({ offerings, ...course }) => ({
           ...course,
-          materialCount: offerings.reduce((sum, offering) => sum + offering._count.materials, 0),
+          materialCount: offerings.reduce((sum, offering) => sum + offering.materials.length, 0),
+          removedCount: offerings.reduce(
+            (sum, offering) => sum + offering.materials.filter((material) => material.hidden).length,
+            0,
+          ),
         }))}
         instructors={instructors.map(({ _count, ...instructor }) => ({
           ...instructor,
