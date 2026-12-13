@@ -35,7 +35,9 @@ const ProfilePage = async () => {
         select: {
           id: true,
           title: true,
+          type: true,
           link: true,
+          description: true,
           offering: {
             select: {
               semester: true,
@@ -119,7 +121,9 @@ const ProfilePage = async () => {
     return {
       id: material.id,
       title: material.title,
+      type: material.type,
       link: material.link,
+      description: material.description,
       courseCode: material.offering.course.courseCode,
       semester: material.offering.semester,
       rating: averageRating,

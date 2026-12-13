@@ -6,7 +6,12 @@ import { Role } from '@prisma/client';
 import { ValidationError } from 'yup';
 import { prisma } from './prisma';
 import { auth } from './auth';
-import { AddCourseSchema, REPORT_REASONS, UploadMaterialSchema } from './validationSchemas';
+import {
+  AddCourseSchema,
+  EditMaterialSchema,
+  REPORT_REASONS,
+  UploadMaterialSchema,
+} from './validationSchemas';
 
 /**
  * Creates a new user in the database.
@@ -115,7 +120,100 @@ export async function addMaterial(form: unknown): Promise<AddMaterialResult> {
       uploaderId: uploader.id,
     },
   });
+
+  revalidatePath('/profile');
+  revalidatePath('/home');
+  revalidatePath(`/courses/${offering.courseId}`);
+
   return { ok: true };
+}
+
+/** What editMaterial tells the form: saved with updated fields, or a message to show. */
+export type EditMaterialResult =
+  | {
+    ok: true;
+    material: {
+      id: number;
+      title: string;
+      type: string;
+      link: string;
+      description: string;
+    };
+  }
+  | { ok: false; message: string };
+
+/**
+ * Updates a user's own uploaded material (#64).
+ * Checks sign-in, ownership (uploaderId === currentUser.id), and EditMaterialSchema.
+ */
+export async function editMaterial(materialId: number, form: unknown): Promise<EditMaterialResult> {
+  const session = await auth();
+  const email = session?.user?.email;
+  if (!email) {
+    return { ok: false, message: 'Please sign in to edit materials.' };
+  }
+
+  if (!Number.isInteger(materialId)) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  let parsed;
+  try {
+    parsed = await EditMaterialSchema.validate(form, { stripUnknown: true });
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return { ok: false, message: error.message };
+    }
+    throw error;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true },
+  });
+  if (!user) {
+    return { ok: false, message: 'Please sign in to edit materials.' };
+  }
+
+  const existing = await prisma.material.findUnique({
+    where: { id: materialId },
+    select: {
+      id: true,
+      uploaderId: true,
+      hidden: true,
+      offering: { select: { courseId: true } },
+    },
+  });
+  if (!existing || existing.hidden) {
+    return { ok: false, message: 'That material could not be found.' };
+  }
+
+  if (existing.uploaderId !== user.id) {
+    return { ok: false, message: 'You can only edit materials that you uploaded.' };
+  }
+
+  const updated = await prisma.material.update({
+    where: { id: materialId },
+    data: {
+      title: parsed.title,
+      type: parsed.type,
+      link: parsed.link,
+      description: parsed.description ?? '',
+    },
+    select: {
+      id: true,
+      title: true,
+      type: true,
+      link: true,
+      description: true,
+    },
+  });
+
+  revalidatePath('/profile');
+  revalidatePath('/home');
+  revalidatePath(`/courses/${existing.offering.courseId}`);
+
+  return { ok: true, material: updated };
 }
 
 /** What addOffering tells the Admin form: saved, or a message to show. */
