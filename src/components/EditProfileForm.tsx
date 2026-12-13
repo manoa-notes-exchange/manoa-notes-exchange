@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useActionState } from 'react';
 import {
+  Alert,
   Button,
   Card,
   Col,
@@ -9,17 +10,25 @@ import {
   Form,
   Row,
 } from 'react-bootstrap';
+import { updateProfile } from '@/lib/dbActions';
 
-const EditProfileForm = () => {
-  const [saved, setSaved] = useState(false);
+type EditProfileFormProps = {
+  email: string;
+  name: string | null;
+  profileImageUrl: string | null;
+  major: string | null;
+};
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSaved(true);
-  };
+const EditProfileForm = ({
+  email,
+  name,
+  profileImageUrl,
+  major,
+}: EditProfileFormProps) => {
+  const [state, formAction, isPending] = useActionState(updateProfile, { message: '' });
 
   return (
-    <main className="py-4 flex-grow-1">
+    <main className="flex-grow-1">
       <Container>
         <Row className="justify-content-center">
           <Col xs={12} md={10} lg={8}>
@@ -35,16 +44,9 @@ const EditProfileForm = () => {
                   Update your profile details below.
                 </p>
 
-                {saved && (
-                  <div
-                    className="alert profile-edit-notice"
-                    role="status"
-                  >
-                    This profile form is a template; your changes have not been saved.
-                  </div>
-                )}
+                {state.message && <Alert variant="danger" role="alert">{state.message}</Alert>}
 
-                <Form onSubmit={handleSubmit}>
+                <Form action={formAction}>
                   <Form.Group
                     className="mb-3"
                     controlId="edit-profile-name"
@@ -54,25 +56,26 @@ const EditProfileForm = () => {
                     <Form.Control
                       type="text"
                       name="name"
-                      defaultValue="John Doe"
+                      defaultValue={name ?? ''}
                       autoComplete="name"
+                      maxLength={80}
                       required
                     />
                   </Form.Group>
 
                   <Form.Group
                     className="mb-3"
-                    controlId="edit-profile-email"
+                    controlId="edit-profile-picture"
                   >
-                    <Form.Label>Email</Form.Label>
+                    <Form.Label>Profile picture URL</Form.Label>
 
                     <Form.Control
-                      type="email"
-                      name="email"
-                      defaultValue="john@foo.com"
-                      autoComplete="email"
-                      required
+                      type="url"
+                      name="profileImageUrl"
+                      defaultValue={profileImageUrl ?? ''}
+                      placeholder="https://example.com/your-photo.jpg"
                     />
+                    <Form.Text>Use a public image URL. Leave blank to use the default avatar.</Form.Text>
                   </Form.Group>
 
                   <Form.Group
@@ -84,9 +87,15 @@ const EditProfileForm = () => {
                     <Form.Control
                       type="text"
                       name="major"
-                      defaultValue="Computer Science"
-                      required
+                      defaultValue={major ?? ''}
+                      maxLength={100}
                     />
+                  </Form.Group>
+
+                  <Form.Group className="mb-4" controlId="edit-profile-email">
+                    <Form.Label>Email</Form.Label>
+                    <Form.Control type="email" value={email} readOnly />
+                    <Form.Text>Email cannot be changed here.</Form.Text>
                   </Form.Group>
 
                   <div className="d-flex justify-content-end gap-2">
@@ -98,8 +107,8 @@ const EditProfileForm = () => {
                       Cancel
                     </Button>
 
-                    <Button type="submit" className="manoa-button">
-                      Save changes
+                    <Button type="submit" className="manoa-button" disabled={isPending}>
+                      {isPending ? 'Saving...' : 'Save changes'}
                     </Button>
                   </div>
                 </Form>

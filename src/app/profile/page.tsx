@@ -20,12 +20,10 @@ const ProfilePage = async () => {
     },
     select: {
       email: true,
+      name: true,
+      profileImageUrl: true,
+      major: true,
       role: true,
-      instructor: {
-        select: {
-          name: true,
-        },
-      },
       materials: {
         // Removed (hidden) materials don't show here either (#48, #56).
         where: { hidden: false },
@@ -172,8 +170,10 @@ const ProfilePage = async () => {
       <Row className="m-4">
         <ProfileCard
           email={user.email}
+          name={user.name}
           role={user.role}
-          instructorName={user.instructor?.name ?? null}
+          profileImageUrl={user.profileImageUrl}
+          major={user.major}
         />
       </Row>
 

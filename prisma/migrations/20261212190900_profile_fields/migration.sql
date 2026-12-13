@@ -1,0 +1,4 @@
+ALTER TABLE "User"
+ADD COLUMN "name" TEXT,
+ADD COLUMN "profileImageUrl" TEXT,
+ADD COLUMN "major" TEXT;

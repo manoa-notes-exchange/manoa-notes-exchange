@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, Card } from 'react-bootstrap';
+import Image from 'react-bootstrap/Image';
 import {
   PencilSquare,
   PersonCircle,
@@ -10,14 +11,18 @@ type ProfileRole = 'USER' | 'INSTRUCTOR' | 'ADMIN';
 
 interface ProfileCardProps {
   email: string;
+  name: string | null;
   role: ProfileRole;
-  instructorName: string | null;
+  profileImageUrl: string | null;
+  major: string | null;
 }
 
 const ProfileCard = ({
   email,
+  name,
   role,
-  instructorName,
+  profileImageUrl,
+  major,
 }: ProfileCardProps) => {
   const roleLabel = role === 'USER' ? 'Student' : (
     role.charAt(0) + role.slice(1).toLowerCase()
@@ -33,12 +38,17 @@ const ProfileCard = ({
 
       <Card.Body className="p-4 p-md-5">
         <div className="d-flex flex-column flex-md-row align-items-md-start gap-4">
-          <div className="d-flex align-items-start gap-3 flex-grow-1">
-            <PersonCircle
-              className="text-success"
-              size={72}
-              aria-hidden="true"
-            />
+          <div className="d-flex align-items-center gap-3 flex-grow-1">
+            <div className="profile-card-avatar">
+              {profileImageUrl ? (
+                <Image
+                  src={profileImageUrl}
+                  alt={`${name || 'User'}'s profile picture`}
+                />
+              ) : (
+                <PersonCircle size={72} aria-hidden="true" />
+              )}
+            </div>
 
             <div className="flex-grow-1">
               <span className="badge profile-student-badge px-3 py-2 mb-2">
@@ -46,17 +56,8 @@ const ProfileCard = ({
               </span>
 
               <h2 className="h3 fw-bold mb-1">
-                {instructorName ?? email}
+                {name || 'Name not set'}
               </h2>
-
-              {instructorName && (
-                <a
-                  className="profile-card-email"
-                  href={`mailto:${email}`}
-                >
-                  {email}
-                </a>
-              )}
             </div>
           </div>
 
@@ -72,6 +73,23 @@ const ProfileCard = ({
             />
             Edit profile
           </Button>
+        </div>
+
+        <div className="profile-card-details row g-3 mt-4">
+          <div className="col-12 col-md-6">
+            <div className="profile-card-detail h-100">
+              <div className="profile-card-detail-label">Email</div>
+              <a className="profile-card-email" href={`mailto:${email}`}>
+                {email}
+              </a>
+            </div>
+          </div>
+          <div className="col-12 col-md-6">
+            <div className="profile-card-detail h-100">
+              <div className="profile-card-detail-label">Major</div>
+              <div className="profile-card-detail-value">{major || 'Not specified'}</div>
+            </div>
+          </div>
         </div>
       </Card.Body>
     </Card>

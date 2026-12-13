@@ -1,12 +1,18 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { hash } from 'bcrypt';
 import { Role } from '@prisma/client';
 import { ValidationError } from 'yup';
 import { prisma } from './prisma';
 import { auth } from './auth';
-import { AddCourseSchema, REPORT_REASONS, UploadMaterialSchema } from './validationSchemas';
+import {
+  AddCourseSchema,
+  REPORT_REASONS,
+  UpdateProfileSchema,
+  UploadMaterialSchema,
+} from './validationSchemas';
 
 /**
  * Creates a new user in the database.
@@ -74,6 +80,59 @@ export async function changePassword(credentials: { email: string; password: str
       password,
     },
   });
+}
+
+export type UpdateProfileState = { message: string };
+
+export async function updateProfile(
+  _previousState: UpdateProfileState,
+  formData: FormData,
+): Promise<UpdateProfileState> {
+  const session = await auth();
+  const email = session?.user?.email;
+  if (!email) {
+    return { message: 'Please sign in to update your profile.' };
+  }
+
+  const formValue = (key: string) => {
+    const value = formData.get(key);
+    return typeof value === 'string' ? value : '';
+  };
+
+  let profile;
+  try {
+    profile = await UpdateProfileSchema.validate({
+      name: formValue('name'),
+      profileImageUrl: formValue('profileImageUrl'),
+      major: formValue('major'),
+    }, { stripUnknown: true });
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return { message: error.message };
+    }
+    throw error;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true },
+  });
+  if (!user) {
+    return { message: 'Your account could not be found. Please sign in again.' };
+  }
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      name: profile.name,
+      profileImageUrl: profile.profileImageUrl ?? null,
+      major: profile.major || null,
+    },
+  });
+
+  revalidatePath('/profile');
+  revalidatePath('/edit-profile');
+  redirect('/profile');
 }
 
 /** Returns the database id for a course code, accepting codes with or without a space. */

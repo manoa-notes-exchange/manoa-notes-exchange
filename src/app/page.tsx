@@ -14,15 +14,17 @@ const Home = () => {
   const router = useRouter();
   const [courseCode, setCourseCode] = useState('');
   const [isSearching, setIsSearching] = useState(false);
+  const [courseNotFound, setCourseNotFound] = useState(false);
 
   const handleCourseSearch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsSearching(true);
+    setCourseNotFound(false);
 
     try {
       const courseId = await findCourseIdByCode(courseCode);
       if (courseId === null) {
-        window.alert("that course doesn't exist at this time");
+        setCourseNotFound(true);
         return;
       }
 
@@ -72,19 +74,33 @@ const Home = () => {
                   <Form.Label htmlFor="course-search" className="small mb-1">
                     Department and number
                   </Form.Label>
-                  <InputGroup>
+                  <InputGroup hasValidation>
                     <Form.Control
                       id="course-search"
                       type="search"
                       placeholder="e.g. ICS 314"
                       aria-label="Search by department and course number"
+                      aria-describedby={courseNotFound ? 'course-search-error' : undefined}
                       value={courseCode}
-                      onChange={(event) => setCourseCode(event.currentTarget.value)}
+                      isInvalid={courseNotFound}
+                      onChange={(event) => {
+                        setCourseCode(event.currentTarget.value);
+                        setCourseNotFound(false);
+                      }}
                     />
                     <Button className="landing-search-button" type="submit" disabled={isSearching}>
                       <Search aria-hidden="true" /> Search
                     </Button>
                   </InputGroup>
+                  {courseNotFound && (
+                    <div
+                      id="course-search-error"
+                      className="invalid-feedback d-block mt-2"
+                      role="alert"
+                    >
+                      Course does not exist or has not been added to the site yet
+                    </div>
+                  )}
                 </Form>
               </Card.Body>
             </Card>
