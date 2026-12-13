@@ -63,6 +63,26 @@ export const UpdateProfileSchema = Yup.object({
 });
 
 /**
+ * Rules for editing an existing uploaded material (#64). Checked in the Edit modal
+ * and again on the server in editMaterial.
+ */
+export const EditMaterialSchema = Yup.object({
+  title: Yup.string().trim().max(100, 'Title must be 100 characters or less').required('Title is required'),
+  type: Yup.string()
+    .oneOf(['Notes', 'Study guide', 'Practice problems', 'Cheat sheet'], 'Choose a type from the list')
+    .required('Choose a type'),
+  link: Yup.string()
+    .trim()
+    .required('Link is required')
+    .url('Enter a full link, for example https://drive.google.com/...')
+    .matches(/^https:\/\//, 'The link must start with https://')
+    .test('allowed-host', `Links must be from ${ALLOWED_SITES_TEXT}`, (value) => !value || isAllowedLink(value)),
+  description: Yup.string().trim().max(500, 'Description must be 500 characters or less').default(''),
+});
+
+export type EditMaterialInput = Yup.InferType<typeof EditMaterialSchema>;
+
+/**
  * Rules for the Admin Add Course form (#34). Checked in AdminDashboard and again
  * on the server in addCourse.
  */
