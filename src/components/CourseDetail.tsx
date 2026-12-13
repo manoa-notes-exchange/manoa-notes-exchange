@@ -123,7 +123,7 @@ const CourseDetail = ({
   };
 
   return (
-    <Container className="course-page py-4">
+    <Container className="course-page">
       <Breadcrumb>
         <Breadcrumb.Item href="/search">
           Search Courses

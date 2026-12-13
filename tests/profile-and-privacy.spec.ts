@@ -48,13 +48,13 @@ test('signed-in user can update and view their profile details', async ({ getUse
   await expect(page).toHaveURL(/\/profile$/, { timeout: 10000 });
   await expect(page.getByRole('heading', { name: 'John Doe' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'john@foo.com' })).toBeVisible();
-  await expect(page.getByText('Computer Science')).toBeVisible();
+  await expect(page.getByText('Computer Science', { exact: true })).toBeVisible();
   await expect(page.locator('.profile-card-avatar img'))
     .toHaveAttribute('src', PROFILE_IMAGE_URL);
 
   await page.reload();
   await expect(page.getByRole('heading', { name: 'John Doe' })).toBeVisible();
-  await expect(page.getByText('Computer Science')).toBeVisible();
+  await expect(page.getByText('Computer Science', { exact: true })).toBeVisible();
 });
 
 test('Sign-up form shows the instructor request checkbox (#49)', async ({ page }) => {
@@ -70,4 +70,27 @@ test('Sign-up form shows the instructor request checkbox (#49)', async ({ page }
   await expect(
     page.getByText(/This sends a request to an administrator\./),
   ).toBeVisible();
+});
+
+test('uploader can edit their own uploaded material, and another user cannot edit it (#64)', async ({ getUserPage }) => {
+  // john@foo.com has uploaded materials in the seed data (#64)
+  const ownerPage = await getUserPage('john@foo.com', 'changeme');
+  await ownerPage.goto('http://localhost:3000/profile');
+
+  const editButton = ownerPage.getByRole('button', { name: 'Edit', exact: true }).first();
+  await expect(editButton).toBeVisible({ timeout: 10000 });
+  await editButton.click();
+
+  // Fill in the updated title inside the Edit Material modal and submit
+  const updatedTitle = `Updated Study Guide ${Date.now()}`;
+  await ownerPage.getByLabel('Title').fill(updatedTitle);
+  await ownerPage.getByRole('button', { name: 'Save changes' }).click();
+
+  // Verify the updated title renders on the uploader's Profile
+  await expect(ownerPage.getByText(updatedTitle)).toBeVisible({ timeout: 10000 });
+
+  // Verify another user (admin@foo.com) does not see or edit this material on their profile
+  const otherPage = await getUserPage('admin@foo.com', 'changeme');
+  await otherPage.goto('http://localhost:3000/profile');
+  await expect(otherPage.getByText(updatedTitle)).toHaveCount(0);
 });

@@ -2,7 +2,7 @@ import { Col, Container, Row } from 'react-bootstrap';
 
 /** Privacy policy page explaining what user data is stored and why. */
 const PrivacyPage = () => (
-  <main className="py-5">
+  <main>
     <Container>
       <Row className="justify-content-center">
         <Col md={8}>
@@ -32,6 +32,10 @@ const PrivacyPage = () => (
                 <li className="mb-3">
                   <strong>Saved Courses and Bookmarks:</strong> The courses you save
                   and the materials you bookmark, so My Home can show them to you.
+                </li>
+                <li className="mb-3">
+                  <strong>Profile Details:</strong> The name, major and profile picture
+                  link you add on Edit Profile, shown on your Profile page.
                 </li>
                 <li className="mb-3">
                   <strong>Ratings:</strong> The star ratings you give courses and

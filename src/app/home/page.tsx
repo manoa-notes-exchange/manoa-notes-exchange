@@ -92,7 +92,7 @@ const HomePage = async () => {
   const bookmarks = user?.bookmarks ?? [];
 
   return (
-    <div className="container py-4 flex-grow-1">
+    <main className="container flex-grow-1">
       <h1 className="display-5">
         Aloha, {currentUser}
       </h1>
@@ -246,7 +246,7 @@ const HomePage = async () => {
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 };
 

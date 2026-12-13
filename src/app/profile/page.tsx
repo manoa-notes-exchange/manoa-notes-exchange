@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { Row } from 'react-bootstrap';
+import { Col, Container, Row } from 'react-bootstrap';
 import ProfileCard from '@/components/ProfileCard';
 import ProfileDashboard from '@/components/ProfileDashboard';
 import { auth } from '@/lib/auth';
@@ -33,7 +33,9 @@ const ProfilePage = async () => {
         select: {
           id: true,
           title: true,
+          type: true,
           link: true,
+          description: true,
           offering: {
             select: {
               semester: true,
@@ -117,7 +119,9 @@ const ProfilePage = async () => {
     return {
       id: material.id,
       title: material.title,
+      type: material.type,
       link: material.link,
+      description: material.description,
       courseCode: material.offering.course.courseCode,
       semester: material.offering.semester,
       rating: averageRating,
@@ -167,22 +171,28 @@ const ProfilePage = async () => {
 
   return (
     <main>
-      <Row className="m-4">
-        <ProfileCard
-          email={user.email}
-          name={user.name}
-          role={user.role}
-          profileImageUrl={user.profileImageUrl}
-          major={user.major}
-        />
-      </Row>
+      <Container>
+        <Row className="justify-content-center mb-4">
+          <Col xs={12}>
+            <ProfileCard
+              email={user.email}
+              name={user.name}
+              role={user.role}
+              profileImageUrl={user.profileImageUrl}
+              major={user.major}
+            />
+          </Col>
+        </Row>
 
-      <Row className="m-4">
-        <ProfileDashboard
-          uploads={uploads}
-          ratings={ratings}
-        />
-      </Row>
+        <Row className="justify-content-center">
+          <Col xs={12}>
+            <ProfileDashboard
+              uploads={uploads}
+              ratings={ratings}
+            />
+          </Col>
+        </Row>
+      </Container>
     </main>
   );
 };
