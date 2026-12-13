@@ -2,7 +2,7 @@ import { Col, Container, Row } from 'react-bootstrap';
 
 /** Privacy policy page explaining what user data is stored and why. */
 const PrivacyPage = () => (
-  <main className="py-5">
+  <main>
     <Container>
       <Row className="justify-content-center">
         <Col md={8}>

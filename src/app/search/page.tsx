@@ -83,7 +83,7 @@ const Search = async ({ searchParams }: { searchParams: Promise<SearchParams> })
 
   return (
     <main>
-      <Container className='my-4'>
+      <Container>
         <h1 className='my-3'>Search Courses</h1>
 
         <CourseSearchForm

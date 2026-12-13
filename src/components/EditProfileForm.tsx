@@ -19,7 +19,7 @@ const EditProfileForm = () => {
   };
 
   return (
-    <main className="py-4 flex-grow-1">
+    <main className="flex-grow-1">
       <Container>
         <Row className="justify-content-center">
           <Col xs={12} md={10} lg={8}>
