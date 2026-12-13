@@ -87,7 +87,7 @@ test('uploader can edit their own uploaded material, and another user cannot edi
   await ownerPage.getByRole('button', { name: 'Save changes' }).click();
 
   // Verify the updated title renders on the uploader's Profile
-  await expect(ownerPage.getByText(updatedTitle)).toBeVisible({ timeout: 10000 });
+  await expect(ownerPage.locator('.profile-upload-title', { hasText: updatedTitle })).toBeVisible({ timeout: 10000 });
 
   // Verify another user (admin@foo.com) does not see or edit this material on their profile
   const otherPage = await getUserPage('admin@foo.com', 'changeme');
