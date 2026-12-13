@@ -204,6 +204,120 @@ export async function addOffering(input: {
   return { ok: true };
 }
 
+export type AddUploadInstructorResult =
+  | {
+    ok: true;
+    offering: {
+      id: number;
+      course: string;
+      semester: string;
+      instructor: string;
+    };
+  }
+  | { ok: false; message: string };
+
+/**
+ * Lets a signed-in user create or reuse an instructor while uploading.
+ * This creates an offering for the selected course and semester.
+ * It does not give the user the INSTRUCTOR role or instructor permissions.
+ */
+export async function addUploadInstructor(input: {
+  courseCode: string;
+  semester: string;
+  instructorName: string;
+}): Promise<AddUploadInstructorResult> {
+  const session = await auth();
+  const email = session?.user?.email;
+
+  if (!email) {
+    return { ok: false, message: 'Please sign in to add an instructor.' };
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true },
+  });
+
+  if (!user) {
+    return {
+      ok: false,
+      message: 'Your account could not be found. Please sign in again.',
+    };
+  }
+
+  const courseCode = input.courseCode.trim();
+  const semester = input.semester.trim();
+  const instructorName = input.instructorName.trim();
+
+  if (!courseCode || !semester) {
+    return {
+      ok: false,
+      message: 'Choose a course and semester first.',
+    };
+  }
+
+  if (instructorName.length < 2 || instructorName.length > 100) {
+    return {
+      ok: false,
+      message: 'Instructor names must be between 2 and 100 characters.',
+    };
+  }
+
+  const course = await prisma.course.findUnique({
+    where: { courseCode },
+    select: {
+      id: true,
+      courseCode: true,
+    },
+  });
+
+  if (!course) {
+    return { ok: false, message: 'The selected course was not found.' };
+  }
+
+  const instructor = await prisma.instructor.upsert({
+    where: { name: instructorName },
+    update: {},
+    create: { name: instructorName },
+    select: {
+      id: true,
+      name: true,
+    },
+  });
+
+  const offering = await prisma.offering.upsert({
+    where: {
+      courseId_instructorId_semester: {
+        courseId: course.id,
+        instructorId: instructor.id,
+        semester,
+      },
+    },
+    update: {},
+    create: {
+      courseId: course.id,
+      instructorId: instructor.id,
+      semester,
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  revalidatePath('/upload');
+  revalidatePath(`/courses/${course.id}`);
+
+  return {
+    ok: true,
+    offering: {
+      id: offering.id,
+      course: course.courseCode,
+      semester,
+      instructor: instructor.name,
+    },
+  };
+}
+
 /** What addCourse tells the Admin form: saved with the new course, or a message to show. */
 export type AddCourseResult =
   | { ok: true; course: { id: number; courseCode: string; courseName: string } }

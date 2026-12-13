@@ -1,6 +1,7 @@
 'use client';
 
 import { useSession } from 'next-auth/react';
+import { useState } from 'react';
 import { Button, Card, Col, Container, Form, Row } from 'react-bootstrap';
 import { DefaultValues, useForm, useWatch } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -10,7 +11,7 @@ import { InferType } from 'yup';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import { UploadMaterialSchema } from '@/lib/validationSchemas';
 import { ALLOWED_SITES_TEXT } from '@/lib/allowedHosts';
-import { addMaterial } from '@/lib/dbActions';
+import { addMaterial, addUploadInstructor } from '@/lib/dbActions';
 
 type UploadMaterialData = InferType<typeof UploadMaterialSchema>;
 
@@ -45,8 +46,18 @@ const FieldError = ({ message }: { message?: string }) => (
   <div className={`invalid-feedback${message ? ' d-block' : ''}`}>{message}</div>
 );
 
-const UploadMaterialForm = ({ offerings }: { offerings: OfferingChoice[] }) => {
+const UploadMaterialForm = ({
+  offerings,
+  canAddInstructor,
+}: {
+  offerings: OfferingChoice[];
+  canAddInstructor: boolean;
+}) => {
   const { status } = useSession();
+  const [availableOfferings, setAvailableOfferings] = useState(offerings);
+  const [showNewInstructor, setShowNewInstructor] = useState(false);
+  const [newInstructorName, setNewInstructorName] = useState('');
+  const [addingInstructor, setAddingInstructor] = useState(false);
   const {
     register,
     handleSubmit,
@@ -63,10 +74,10 @@ const UploadMaterialForm = ({ offerings }: { offerings: OfferingChoice[] }) => {
   // and a semester shows only the instructors teaching that course then.
   const course = useWatch({ control, name: 'course' });
   const semester = useWatch({ control, name: 'semester' });
-  const courses = [...new Set(offerings.map((o) => o.course))].sort();
-  const semesters = [...new Set(offerings.filter((o) => o.course === course).map((o) => o.semester))]
+  const courses = [...new Set(availableOfferings.map((o) => o.course))].sort();
+  const semesters = [...new Set(availableOfferings.filter((o) => o.course === course).map((o) => o.semester))]
     .sort((a, b) => semesterKey(b) - semesterKey(a));
-  const instructorChoices = offerings
+  const instructorChoices = availableOfferings
     .filter((o) => o.course === course && o.semester === semester)
     .sort((a, b) => a.instructor.localeCompare(b.instructor));
 
@@ -85,6 +96,61 @@ const UploadMaterialForm = ({ offerings }: { offerings: OfferingChoice[] }) => {
       reset(emptyForm);
     } else {
       await swal('Not saved', result.message, 'error');
+    }
+  };
+
+  const handleAddInstructor = async () => {
+    if (!course || !semester) {
+      await swal('Choose a class', 'Choose a course and semester first.', 'error');
+      return;
+    }
+
+    if (!newInstructorName.trim()) {
+      await swal('Instructor required', 'Enter the instructor\'s name.', 'error');
+      return;
+    }
+
+    setAddingInstructor(true);
+
+    try {
+      const result = await addUploadInstructor({
+        courseCode: course,
+        semester,
+        instructorName: newInstructorName,
+      });
+
+      if (!result.ok) {
+        await swal('Not added', result.message, 'error');
+        return;
+      }
+
+      const newOffering = result.offering;
+
+      setAvailableOfferings((current) => {
+        const alreadyIncluded = current.some(
+          (offering) => offering.id === newOffering.id,
+        );
+        return alreadyIncluded ? current : [...current, newOffering];
+      });
+      setValue('offeringId', newOffering.id, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+      setNewInstructorName('');
+      setShowNewInstructor(false);
+      await swal(
+        'Instructor added',
+        `${newOffering.instructor} is now selected.`,
+        'success',
+      );
+    } catch {
+      await swal(
+        'Not added',
+        'Something went wrong while adding the instructor.',
+        'error',
+      );
+    } finally {
+      setAddingInstructor(false);
     }
   };
 
@@ -170,6 +236,55 @@ const UploadMaterialForm = ({ offerings }: { offerings: OfferingChoice[] }) => {
                         ))}
                       </select>
                       <FieldError message={errors.offeringId?.message} />
+                      {canAddInstructor && semester && (
+                        <div className="mt-2">
+                          {!showNewInstructor ? (
+                            <Button
+                              type="button"
+                              variant="outline-success"
+                              size="sm"
+                              onClick={() => setShowNewInstructor(true)}
+                            >
+                              + Add new instructor
+                            </Button>
+                          ) : (
+                            <div className="d-flex flex-column gap-2">
+                              <Form.Control
+                                type="text"
+                                value={newInstructorName}
+                                placeholder="Instructor name"
+                                maxLength={100}
+                                onChange={(event) => {
+                                  setNewInstructorName(event.target.value);
+                                }}
+                              />
+                              <div className="d-flex gap-2">
+                                <Button
+                                  type="button"
+                                  variant="success"
+                                  size="sm"
+                                  disabled={addingInstructor}
+                                  onClick={handleAddInstructor}
+                                >
+                                  {addingInstructor ? 'Adding...' : 'Add instructor'}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline-secondary"
+                                  size="sm"
+                                  disabled={addingInstructor}
+                                  onClick={() => {
+                                    setNewInstructorName('');
+                                    setShowNewInstructor(false);
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </Form.Group>
                   </Col>
                 </Row>
