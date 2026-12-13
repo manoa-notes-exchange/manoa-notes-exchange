@@ -13,22 +13,52 @@ import { AddCourseSchema, REPORT_REASONS, UploadMaterialSchema } from './validat
  * Checking "I teach at UH" only creates a pending request.
  * Every new account still receives the USER role.
  */
+/** What the sign-up form gets back: the account was made, or a message to show under Email. */
+export type CreateUserResult = { ok: true } | { ok: false; message: string };
+
+// Sign-up is limited to UH addresses (#57). Capital letters are fine, since phones
+// often capitalize the first letter, so "Name@Hawaii.edu" is accepted too.
+const UH_EMAIL = /^[^\s@]+@hawaii\.edu$/i;
+
 export async function createUser(credentials: {
   email: string;
   password: string;
   instructorRequested?: boolean;
-}) {
-  // console.log(`createUser data: ${JSON.stringify(credentials, null, 2)}`);
-  const password = await hash(credentials.password, 10);
+}): Promise<CreateUserResult> {
+  // Checked again here on the server, so the browser form can't be skipped (#57).
+  const email = typeof credentials.email === 'string' ? credentials.email.trim().toLowerCase() : '';
+  if (!UH_EMAIL.test(email)) {
+    return { ok: false, message: 'Email must be a hawaii.edu address' };
+  }
+  if (typeof credentials.password !== 'string'
+    || credentials.password.length < 6 || credentials.password.length > 40) {
+    return { ok: false, message: 'Password must be between 6 and 40 characters' };
+  }
 
-  await prisma.user.create({
-    data: {
-      email: credentials.email,
-      password,
-      role: Role.USER,
-      instructorRequested: credentials.instructorRequested === true,
-    },
+  // One account per email, whatever the capital letters (#56).
+  const existing = await prisma.user.findFirst({
+    where: { email: { equals: email, mode: 'insensitive' } },
+    select: { id: true },
   });
+  if (existing) {
+    return { ok: false, message: 'That email already has an account. Try signing in instead.' };
+  }
+
+  const password = await hash(credentials.password, 10);
+  try {
+    await prisma.user.create({
+      data: {
+        email,
+        password,
+        role: Role.USER,
+        instructorRequested: credentials.instructorRequested === true,
+      },
+    });
+  } catch {
+    // Two sign-ups with the same email at the same moment: the second one lands here.
+    return { ok: false, message: 'That email already has an account. Try signing in instead.' };
+  }
+  return { ok: true };
 }
 
 /**
@@ -159,8 +189,9 @@ export async function addOffering(input: {
   const trimmedNewInstructor = input.newInstructorName?.trim() ?? '';
 
   if (trimmedNewInstructor) {
-    const existingInstructor = await prisma.instructor.findUnique({
-      where: { name: trimmedNewInstructor },
+    // Matches whatever the capital letters, so "econ instructor a" reuses "Econ Instructor A" (#56).
+    const existingInstructor = await prisma.instructor.findFirst({
+      where: { name: { equals: trimmedNewInstructor, mode: 'insensitive' } },
     });
     if (existingInstructor) {
       resolvedInstructorId = existingInstructor.id;
@@ -275,10 +306,16 @@ export async function addUploadInstructor(input: {
     return { ok: false, message: 'The selected course was not found.' };
   }
 
-  const instructor = await prisma.instructor.upsert({
-    where: { name: instructorName },
-    update: {},
-    create: { name: instructorName },
+  // Reuse an instructor whose name only differs in capital letters, so
+  // "carleton moore" picks the existing "Carleton Moore" instead of adding a second one (#56).
+  const instructor = await prisma.instructor.findFirst({
+    where: { name: { equals: instructorName, mode: 'insensitive' } },
+    select: {
+      id: true,
+      name: true,
+    },
+  }) ?? await prisma.instructor.create({
+    data: { name: instructorName },
     select: {
       id: true,
       name: true,

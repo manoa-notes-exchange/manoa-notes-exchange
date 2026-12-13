@@ -19,7 +19,7 @@ const validationSchema = Yup.object().shape({
   email: Yup.string()
     .required('Email is required')
     .email('Enter a valid email address')
-    .matches(/@hawaii\.edu$/, 'Email must be a hawaii.edu address'),
+    .matches(/@hawaii\.edu$/i, 'Email must be a hawaii.edu address'),
   password: Yup.string()
     .required('Password is required')
     .min(6, 'Password must be at least 6 characters')
@@ -40,6 +40,7 @@ const SignUp = () => {
     register,
     handleSubmit,
     reset,
+    setError,
     formState: { errors },
   } = useForm<SignUpForm>({
     resolver: yupResolver(validationSchema),
@@ -49,7 +50,12 @@ const SignUp = () => {
   });
 
   const onSubmit = async (data: SignUpForm) => {
-    await createUser(data);
+    // The server checks the email again and says if it's already registered (#57, #56).
+    const result = await createUser(data);
+    if (!result.ok) {
+      setError('email', { type: 'server', message: result.message });
+      return;
+    }
 
     await signIn('credentials', {
       email: data.email,
@@ -85,7 +91,7 @@ const SignUp = () => {
                   />
 
                   <Form.Text muted>Must be a valid hawaii.edu email address</Form.Text>
-                  <Form.Control.Feedback type="invalid">
+                  <Form.Control.Feedback type="invalid" className={errors.email ? 'd-block' : undefined}>
                     {errors.email?.message}
                   </Form.Control.Feedback>
                 </Form.Group>
@@ -105,7 +111,7 @@ const SignUp = () => {
                     isInvalid={Boolean(errors.password)}
                   />
 
-                  <Form.Control.Feedback type="invalid">
+                  <Form.Control.Feedback type="invalid" className={errors.password ? 'd-block' : undefined}>
                     {errors.password?.message}
                   </Form.Control.Feedback>
                 </Form.Group>
@@ -125,7 +131,7 @@ const SignUp = () => {
                     isInvalid={Boolean(errors.confirmPassword)}
                   />
 
-                  <Form.Control.Feedback type="invalid">
+                  <Form.Control.Feedback type="invalid" className={errors.confirmPassword ? 'd-block' : undefined}>
                     {errors.confirmPassword?.message}
                   </Form.Control.Feedback>
                 </Form.Group>
